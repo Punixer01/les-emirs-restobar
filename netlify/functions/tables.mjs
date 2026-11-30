@@ -34,11 +34,19 @@ export default async (req) => {
       t.merged_seats = t.seats + kids.reduce((a, k) => a + k.seats, 0);
       t.merged_with = kids.map((k) => k.code);
     }
-    /* the camera box gets the plan only: no table notes, no bookings.
-       Writes are refused further down (owner only). */
+    /* the camera box gets the plan, and today's bookings without the guest: table,
+       time, party size, waiting at the door. That is what the commis needs to know
+       which table to clear first and which tables to join. No name, phone, email or
+       note, no table note. Writes are refused further down (owner only). */
     if (me.role === "camera") {
       for (const t of tables) { delete t.note; delete t.blocked_note; }
-      return json({ tables, busy: {} });
+      const day = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);   // business day, as date('now','-3 hours') in sweep.mjs
+      const rows = await sql`
+        select id, table_id, res_time, party_size, waiting
+        from reservations
+        where res_date = ${day} and status in ('accepted','arrived')`;
+      const bookings = rows.map((r) => ({ id: r.id, table_id: r.table_id, time: r.res_time, party: r.party_size, waiting: !!r.waiting }));
+      return json({ tables, busy: {}, day, bookings });
     }
     const date = url.searchParams.get("date");
     const time = url.searchParams.get("time");
