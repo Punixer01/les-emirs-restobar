@@ -50,7 +50,7 @@ export const shell = (s) => String(s);
 export const replyHtml = (n, q, t) => String(t);
 export const sleep = async () => {};
 `);
-fs.writeFileSync(path.join(TMP, "_lib", "ratelimit.mjs"), `export async function rateLimit() { return { ok: true }; }`);
+fs.writeFileSync(path.join(TMP, "_lib", "ratelimit.mjs"), `export async function rateLimit() { return { ok: true }; } export async function sweepLimits() {}`);
 fs.writeFileSync(path.join(TMP, "_lib", "sweep.mjs"), `export async function sweepExpired() { return {}; } export async function resetPlanForNewShift() { return {}; }`);
 fs.writeFileSync(path.join(TMP, "_lib", "webpush.mjs"), `export async function sendPush() { return { ok: true }; }`);
 

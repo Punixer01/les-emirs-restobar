@@ -62,7 +62,12 @@ function sameHash(a, b) {
      gerant    — the reception dashboard + Crédits, but never a deletion and
                  never the "solde initial"
      reception — the service dashboard
-     watcher   — read-only: sees the service live, changes nothing          */
+     watcher   — read-only: sees the service live, changes nothing
+   Plus one machine, outside STAFF:
+     camera    — the SalleVue box at the restaurant. It reads the floor plan
+                 and nothing else: no bookings, no guests. Its code is the
+                 Pages secret CAMERA_CODE and its login lasts one day, so
+                 changing that secret cuts the box off within a day.        */
 export const STAFF = ["owner", "reception", "gerant", "watcher"];
 export const WRITERS = ["owner", "reception", "gerant"];          // everyone but the watcher
 export const isWatcher = (me) => !!me && me.role === "watcher";
@@ -74,6 +79,7 @@ const CODE_KEYS = [
   ["reception_code", "RECEPTION_CODE", "reception"],
   ["gerant_code", "GERANT_CODE", "gerant"],
   ["watcher_code", "WATCHER_CODE", "watcher"],
+  ["camera_code", "CAMERA_CODE", "camera"],      // env secret only, never set from the dashboard
 ];
 
 /* Sessions can be cancelled. Every login carries its role's "generation";

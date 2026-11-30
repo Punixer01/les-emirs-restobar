@@ -18,7 +18,7 @@ function mins(t) {
 }
 
 export default async (req) => {
-  const me = auth(req, STAFF);
+  const me = auth(req, [...STAFF, "camera"]);
   if (!me) return json({ error: "unauthorized" }, 401);
   /* a watcher account is read-only: it may look at the service, never change it */
   if (isWatcher(me) && req.method !== "GET") return json({ error: "Compte en lecture seule." }, 403);
@@ -33,6 +33,12 @@ export default async (req) => {
       const kids = kidsOf[t.id] || [];
       t.merged_seats = t.seats + kids.reduce((a, k) => a + k.seats, 0);
       t.merged_with = kids.map((k) => k.code);
+    }
+    /* the camera box gets the plan only: no table notes, no bookings.
+       Writes are refused further down (owner only). */
+    if (me.role === "camera") {
+      for (const t of tables) { delete t.note; delete t.blocked_note; }
+      return json({ tables, busy: {} });
     }
     const date = url.searchParams.get("date");
     const time = url.searchParams.get("time");
