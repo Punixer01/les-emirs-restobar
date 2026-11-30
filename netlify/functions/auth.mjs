@@ -27,5 +27,6 @@ export default async (req) => {
 
   await sweepLimits();
   const gens = await sessionGens();
-  return json({ token: issueToken(role, undefined, gens[role] || 0), role });
+  /* the camera box logs in again every day, so a new CAMERA_CODE locks it out fast */
+  return json({ token: issueToken(role, role === "camera" ? 24 : undefined, gens[role] || 0), role });
 };
