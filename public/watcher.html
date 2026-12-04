@@ -416,6 +416,8 @@ body.is-gerant .op__acts:not(:has(.op__thumb)), body.is-readonly .op__acts:not(:
 /* modal */
 .modal{position:fixed;inset:0;z-index:70;background:rgba(24,21,16,.5);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);display:flex;align-items:flex-end;justify-content:center;opacity:0;visibility:hidden;transition:opacity .28s ease,visibility .28s;overflow:hidden}
 .modal.open{opacity:1;visibility:visible}
+/* table picker: the guest's current table, outlined in gold */
+.tbl.tbl--cur{box-shadow:0 0 0 3px var(--gold,#a98c4b);background:#fbf3e2}
 /* a confirm always sits on top of the window that asked it (table picker, table editor…) */
 #askModal{z-index:90}
 .modal__box{width:100%;max-width:480px;background:var(--card);border-radius:18px 18px 0 0;padding:20px 18px calc(20px + env(safe-area-inset-bottom));transform:translateY(22px);transition:transform .42s cubic-bezier(.16,1,.3,1);max-height:92svh;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
@@ -4725,7 +4727,8 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
   }
   async function openPicker(r){
     pickAdd=false; pickRes=r; pickSel=null;
-    document.getElementById('pickWho').textContent=r.name+' · '+fdate(r.res_date)+' '+ftime(r.res_time)+' · '+r.party_size+' couverts';
+    document.getElementById('pickWho').textContent=r.name+' · '+fdate(r.res_date)+' '+ftime(r.res_time)+' · '+r.party_size+' couverts'+
+      (r.table_code?' · actuellement table '+r.table_code:'');
     document.getElementById('pickZone').value=zoneOf(r.seating);
     document.getElementById('pickConfirm').disabled=true;
     document.getElementById('pickConfirm').textContent='Attribuer';
@@ -4734,6 +4737,9 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
     var res=await api('tables?date='+r.res_date+'&time='+ftime(r.res_time));
     TABLES=res.data.tables||[]; BUSY=res.data.busy||{};
     delete BUSY[r.table_id];                    // its own table is not a clash
+    var cur=r.table_id && TABLES.find(function(x){ return x.id===r.table_id; });
+    /* out of winter the verrière is shown inside « Terrasse » */
+    if(cur){ var zs=document.getElementById('pickZone'), z=(!WINTER && cur.zone==='verriere') ? 'terrace' : cur.zone; zs.value=z; if(zs.value!==z) zs.value=zoneOf(r.seating); }
     renderPicker();
   }
   /* #8 — add a SECOND (or third…) table to a booking that already has one.
@@ -4757,6 +4763,10 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
     var el=document.getElementById('pickPlan');
     if(!list.length){ el.innerHTML='<div class="empty" style="padding:40px 0">Aucune table dans cette zone.</div>'; return; }
     el.innerHTML=list.map(function(t){ return tblHtml(t,true); }).join('');
+    if(pickRes && pickRes.table_id){
+      var curN=el.querySelector('.tbl[data-t="'+pickRes.table_id+'"]');
+      if(curN){ curN.classList.add('tbl--cur'); curN.title='Table actuelle de '+pickRes.name; }
+    }
     el.querySelectorAll('.tbl').forEach(function(n){
       n.addEventListener('click', function(){
         var id=+n.getAttribute('data-t'); var t=TABLES.find(function(x){return x.id===id;});
