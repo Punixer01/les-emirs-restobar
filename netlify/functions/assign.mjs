@@ -67,8 +67,9 @@ export default async (req) => {
       if (hit) {
         /* the staff chose what happens to the guest already there:
            "replace" -> that guest goes to « Sans table »;
-           "swap"    -> that guest takes this booking's current table */
-        const mode = b.mode === "swap" ? (r.table_id ? "swap" : "replace") : b.mode === "replace" ? "replace" : null;
+           "swap"    -> that guest takes this booking's current table;
+           "back"    -> that guest goes back to the reservations, not arrived, no table */
+        const mode = b.mode === "swap" ? (r.table_id ? "swap" : "replace") : b.mode === "replace" ? "replace" : b.mode === "back" ? "back" : null;
         if (!mode) {
           return json({ error: `Table déjà prise par ${hit.name} à ${hit.res_time}.`, code: "taken",
             taken_by: { id: hit.id, name: hit.name, time: hit.res_time } }, 409);
@@ -82,8 +83,17 @@ export default async (req) => {
             return json({ error: "Échange impossible : l’autre table est prise à cette heure-là." }, 409);
         }
         const give = mode === "swap" ? r.table_id : null;
+        if (mode === "back") {
+          const h = (await sql`select client_id, arrived_at from reservations where id = ${hit.id}`)[0] || {};
+          /* undo the arrival count, so marking them "Arrivé" again later doesn't count twice */
+          if (h.client_id && h.arrived_at)
+            await sql`update clients set on_time = max(0, on_time - 1),
+                      bookings_completed = max(0, bookings_completed - 1) where id = ${h.client_id}`;
+          await sql`update reservations set table_id = null, status = 'accepted', arrived_at = null, seated_at = null,
+                    late_minutes = null, waiting = 0, updated_at = datetime('now') where id = ${hit.id}`;
+        } else
         await sql`update reservations set table_id = ${give}, updated_at = datetime('now') where id = ${hit.id}`;
-        await logTableEvent(tid, hit.id, "free", me.role, mode === "swap" ? "échange de table" : "table donnée à " + r.name, hit.name);
+        await logTableEvent(tid, hit.id, "free", me.role, mode === "swap" ? "échange de table" : mode === "back" ? "retour aux réservations, table donnée à " + r.name : "table donnée à " + r.name, hit.name);
         if (give) await logTableEvent(give, hit.id, "assign", me.role, "échange de table", hit.name);
       }
     }

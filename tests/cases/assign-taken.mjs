@@ -41,5 +41,10 @@ assert.equal(r.status, 200); assert.deepEqual(moves().slice(n)[0].args, [null, 2
 setup(7, true); n = moves().length;
 r = await call({ id: 1, table_id: 12, mode: "swap" });
 assert.equal(r.status, 409, "old table taken at Z's time: no swap"); assert.equal(moves().length, n, "nothing moved");
+setup(7); n = LOG.length;
+r = await call({ id: 1, table_id: 12, mode: "back" });
+assert.equal(r.status, 200, JSON.stringify(r.data));
+const back = LOG.slice(n).find((l) => /status = 'accepted', arrived_at = null/.test(String(l.q).replace(/\s+/g, " ")));
+assert.ok(back, "Z goes back to the reservations, not arrived"); assert.deepEqual(back.args, [2]);
 answerWith(null);
-console.log("OK taken table: named · replace -> sans table · swap trades tables · swap refused if old table busy");
+console.log("OK taken table: named · replace -> sans table · swap trades tables · swap refused if old table busy · back -> not arrived");

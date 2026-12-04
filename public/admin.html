@@ -1638,6 +1638,7 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
       <input id="askReason" placeholder="retard, no-show, changement de table…" /></div>
     <div class="modal__row">
       <button class="btn btn--ghost" id="askNo">Non</button>
+      <button class="btn btn--m hide" id="askAlt2">Autre</button>
       <button class="btn btn--m hide" id="askAlt">Autre</button>
       <button class="btn btn--m" id="askYes">Oui</button>
     </div>
@@ -4205,6 +4206,7 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
     document.getElementById('askNo').textContent=opts.no||'Non';
     document.getElementById('askYes').classList.toggle('btn--no', !!opts.danger);
     var alt=document.getElementById('askAlt'); alt.classList.toggle('hide', !opts.alt); if(opts.alt) alt.textContent=opts.alt;
+    var alt2=document.getElementById('askAlt2'); alt2.classList.toggle('hide', !opts.alt2); if(opts.alt2) alt2.textContent=opts.alt2;
     var wrap=document.getElementById('askReasonWrap'), inp=document.getElementById('askReason');
     wrap.classList.toggle('hide', !opts.reason);
     if(opts.reason){ inp.value=opts.reasonDefault||''; }
@@ -4261,9 +4263,10 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
   function askClose(v){
     show('askModal',false);
     var reason=document.getElementById('askReason').value.trim();
-    if(askResolve){ askResolve(v ? {ok:true, alt:v==='alt', reason:reason} : {ok:false}); askResolve=null; }
+    if(askResolve){ askResolve(v ? {ok:true, alt:v==='alt', alt2:v==='alt2', reason:reason} : {ok:false}); askResolve=null; }
   }
   document.getElementById('askAlt').addEventListener('click', function(){ askClose('alt'); });
+  document.getElementById('askAlt2').addEventListener('click', function(){ askClose('alt2'); });
   document.getElementById('askYes').addEventListener('click', function(){ askClose(true); });
   document.getElementById('askNo').addEventListener('click', function(){ askClose(false); });
   document.getElementById('askModal').addEventListener('keydown', function(e){
@@ -4786,10 +4789,12 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
           var B=function(x){ return '<b>'+esc(x)+'</b>'; }, me=B(pickRes.name), them=B(who), here=B(t.code);
           ask('Table '+t.code+' prise par',
             moving ? '<b>Échanger</b> : '+me+' prend la table '+here+' et '+them+' prend la table '+B(pickRes.table_code||'')+'.\n\n'+
-                     '<b>Remplacer</b> : '+me+' prend la table '+here+' et '+them+' passe dans « Sans table ».'
-                   : me+' prend la table '+here+' et '+them+' passe dans « Sans table ».',
-            {html:true, big:who, yes:'Remplacer', alt: moving?'Échanger':null, no:'Annuler', danger:true})
-            .then(function(a){ if(a.ok) placeOn(id, a.alt?'swap':'replace'); });
+                     '<b>Remplacer</b> : '+me+' prend la table '+here+' et '+them+' passe dans « Sans table ».\n\n'+
+                     '<b>Retour aux réservations</b> : '+me+' prend la table '+here+' et '+them+' repasse dans « Pas encore arrivés ».'
+                   : me+' prend la table '+here+' et '+them+' passe dans « Sans table ».\n\n'+
+                     '<b>Retour aux réservations</b> : '+me+' prend la table '+here+' et '+them+' repasse dans « Pas encore arrivés ».',
+            {html:true, big:who, yes:'Remplacer', alt: moving?'Échanger':null, alt2:'Retour aux réservations', no:'Annuler', danger:true})
+            .then(function(a){ if(a.ok) placeOn(id, a.alt2?'back':a.alt?'swap':'replace'); });
           return;
         }
         if(BUSY[id]){ toast('Table '+t.code+' prise par '+(BUSY[id].name||'un client')+'.'); return; }
@@ -4831,6 +4836,7 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
     show('pickModal',false); loadReservations(); loadTables(); if(typeof loadWaiting==='function') loadWaiting();
     if(mode==='swap') toast('Tables échangées.');
     else if(mode==='replace') toast('Table attribuée. L’autre client est dans « Sans table ».');
+    else if(mode==='back') toast('Table attribuée. L’autre client est revenu dans les réservations.');
   }
 
   /* ---- new reservation (owner) ---- */

@@ -423,8 +423,9 @@ body.is-gerant .op__acts:not(:has(.op__thumb)), body.is-readonly .op__acts:not(:
 .modal__box{width:100%;max-width:480px;background:var(--card);border-radius:18px 18px 0 0;padding:20px 18px calc(20px + env(safe-area-inset-bottom));transform:translateY(22px);transition:transform .42s cubic-bezier(.16,1,.3,1);max-height:92svh;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 .modal.open .modal__box{transform:none}
 .modal__box--ask{max-width:400px}
-.ask__big{font:600 clamp(1.6rem,7vw,2.1rem)/1.15 var(--serif,Georgia,serif);color:var(--ink,#17150f);margin:2px 0 8px;overflow-wrap:anywhere}
+.ask__big{font:700 clamp(1.6rem,7vw,2.1rem)/1.15 var(--serif,Georgia,serif);color:var(--ink,#17150f);margin:2px 0 8px;overflow-wrap:anywhere}
 .ask__body{color:var(--stone);font-size:14.5px;line-height:1.6;margin:6px 0 14px;white-space:pre-line}
+.ask__body b{color:var(--ink,#17150f);font-weight:700}
 .modal__box h3{font-size:18px;margin-bottom:4px}
 .modal__box .who{color:var(--stone);font-size:13px;margin-bottom:14px}
 .modal__box textarea{width:100%;min-height:110px;padding:12px;border:1px solid var(--line);border-radius:12px;resize:vertical}
@@ -1637,6 +1638,7 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
       <input id="askReason" placeholder="retard, no-show, changement de table…" /></div>
     <div class="modal__row">
       <button class="btn btn--ghost" id="askNo">Non</button>
+      <button class="btn btn--m hide" id="askAlt2">Autre</button>
       <button class="btn btn--m hide" id="askAlt">Autre</button>
       <button class="btn btn--m" id="askYes">Oui</button>
     </div>
@@ -4198,12 +4200,13 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
   function ask(title, body, opts){
     opts=opts||{};
     document.getElementById('askTitle').textContent=title;
-    document.getElementById('askBody').textContent=body||'';
+    var bd=document.getElementById('askBody'); if(opts.html) bd.innerHTML=body||''; else bd.textContent=body||'';
     var big=document.getElementById('askBig'); big.textContent=opts.big||''; big.classList.toggle('hide', !opts.big);
     document.getElementById('askYes').textContent=opts.yes||'Oui';
     document.getElementById('askNo').textContent=opts.no||'Non';
     document.getElementById('askYes').classList.toggle('btn--no', !!opts.danger);
     var alt=document.getElementById('askAlt'); alt.classList.toggle('hide', !opts.alt); if(opts.alt) alt.textContent=opts.alt;
+    var alt2=document.getElementById('askAlt2'); alt2.classList.toggle('hide', !opts.alt2); if(opts.alt2) alt2.textContent=opts.alt2;
     var wrap=document.getElementById('askReasonWrap'), inp=document.getElementById('askReason');
     wrap.classList.toggle('hide', !opts.reason);
     if(opts.reason){ inp.value=opts.reasonDefault||''; }
@@ -4260,9 +4263,10 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
   function askClose(v){
     show('askModal',false);
     var reason=document.getElementById('askReason').value.trim();
-    if(askResolve){ askResolve(v ? {ok:true, alt:v==='alt', reason:reason} : {ok:false}); askResolve=null; }
+    if(askResolve){ askResolve(v ? {ok:true, alt:v==='alt', alt2:v==='alt2', reason:reason} : {ok:false}); askResolve=null; }
   }
   document.getElementById('askAlt').addEventListener('click', function(){ askClose('alt'); });
+  document.getElementById('askAlt2').addEventListener('click', function(){ askClose('alt2'); });
   document.getElementById('askYes').addEventListener('click', function(){ askClose(true); });
   document.getElementById('askNo').addEventListener('click', function(){ askClose(false); });
   document.getElementById('askModal').addEventListener('keydown', function(e){
@@ -4782,12 +4786,15 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
         }
         if(BUSY[id] && !pickAdd){
           var occ=BUSY[id], moving=!!pickRes.table_id, who=occ.name||'un client';
+          var B=function(x){ return '<b>'+esc(x)+'</b>'; }, me=B(pickRes.name), them=B(who), here=B(t.code);
           ask('Table '+t.code+' prise par',
-            moving ? 'Échanger : '+pickRes.name+' prend la table '+t.code+' et '+who+' prend la table '+(pickRes.table_code||'')+'.\n\n'+
-                     'Remplacer : '+pickRes.name+' prend la table '+t.code+' et '+who+' passe dans « Sans table ».'
-                   : pickRes.name+' prend la table '+t.code+' et '+who+' passe dans « Sans table ».',
-            {big:who, yes:'Remplacer', alt: moving?'Échanger':null, no:'Annuler', danger:true})
-            .then(function(a){ if(a.ok) placeOn(id, a.alt?'swap':'replace'); });
+            moving ? '<b>Échanger</b> : '+me+' prend la table '+here+' et '+them+' prend la table '+B(pickRes.table_code||'')+'.\n\n'+
+                     '<b>Remplacer</b> : '+me+' prend la table '+here+' et '+them+' passe dans « Sans table ».\n\n'+
+                     '<b>Retour aux réservations</b> : '+me+' prend la table '+here+' et '+them+' repasse dans « Pas encore arrivés ».'
+                   : me+' prend la table '+here+' et '+them+' passe dans « Sans table ».\n\n'+
+                     '<b>Retour aux réservations</b> : '+me+' prend la table '+here+' et '+them+' repasse dans « Pas encore arrivés ».',
+            {html:true, big:who, yes:'Remplacer', alt: moving?'Échanger':null, alt2:'Retour aux réservations', no:'Annuler', danger:true})
+            .then(function(a){ if(a.ok) placeOn(id, a.alt2?'back':a.alt?'swap':'replace'); });
           return;
         }
         if(BUSY[id]){ toast('Table '+t.code+' prise par '+(BUSY[id].name||'un client')+'.'); return; }
@@ -4829,6 +4836,7 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
     show('pickModal',false); loadReservations(); loadTables(); if(typeof loadWaiting==='function') loadWaiting();
     if(mode==='swap') toast('Tables échangées.');
     else if(mode==='replace') toast('Table attribuée. L’autre client est dans « Sans table ».');
+    else if(mode==='back') toast('Table attribuée. L’autre client est revenu dans les réservations.');
   }
 
   /* ---- new reservation (owner) ---- */
