@@ -63,10 +63,29 @@ export default async (req) => {
           and status in ('accepted','arrived','seated')`;
       const ref = mins(r.res_time);
       const hit = clash.find((c) => Math.abs(mins(c.res_time) - ref) < 120);
-      if (hit) {
-        return json({ error: `Table déjà prise par ${hit.name} à ${hit.res_time}.` }, 409);
-      }
       if (t[0].active === 0) return json({ error: "Cette table est hors service." }, 400);
+      if (hit) {
+        /* the staff chose what happens to the guest already there:
+           "replace" -> that guest goes to « Sans table »;
+           "swap"    -> that guest takes this booking's current table */
+        const mode = b.mode === "swap" ? (r.table_id ? "swap" : "replace") : b.mode === "replace" ? "replace" : null;
+        if (!mode) {
+          return json({ error: `Table déjà prise par ${hit.name} à ${hit.res_time}.`, code: "taken",
+            taken_by: { id: hit.id, name: hit.name, time: hit.res_time } }, 409);
+        }
+        if (mode === "swap") {
+          /* the other guest must be able to sit at our old table at their own time */
+          const other = await sql`select id, res_time from reservations
+            where table_id = ${r.table_id} and res_date = ${r.res_date} and id not in (${id}, ${hit.id})
+              and status in ('accepted','arrived','seated')`;
+          if (other.find((c) => Math.abs(mins(c.res_time) - mins(hit.res_time)) < 120))
+            return json({ error: "Échange impossible : l’autre table est prise à cette heure-là." }, 409);
+        }
+        const give = mode === "swap" ? r.table_id : null;
+        await sql`update reservations set table_id = ${give}, updated_at = datetime('now') where id = ${hit.id}`;
+        await logTableEvent(tid, hit.id, "free", me.role, mode === "swap" ? "échange de table" : "table donnée à " + r.name, hit.name);
+        if (give) await logTableEvent(give, hit.id, "assign", me.role, "échange de table", hit.name);
+      }
     }
 
     const rows = await sql`update reservations set table_id = ${tid}, waiting = 0,

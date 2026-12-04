@@ -419,7 +419,7 @@ body.is-gerant .op__acts:not(:has(.op__thumb)), body.is-readonly .op__acts:not(:
 .modal__box{width:100%;max-width:480px;background:var(--card);border-radius:18px 18px 0 0;padding:20px 18px calc(20px + env(safe-area-inset-bottom));transform:translateY(22px);transition:transform .42s cubic-bezier(.16,1,.3,1);max-height:92svh;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 .modal.open .modal__box{transform:none}
 .modal__box--ask{max-width:400px}
-.ask__body{color:var(--stone);font-size:14.5px;line-height:1.6;margin:6px 0 14px}
+.ask__body{color:var(--stone);font-size:14.5px;line-height:1.6;margin:6px 0 14px;white-space:pre-line}
 .modal__box h3{font-size:18px;margin-bottom:4px}
 .modal__box .who{color:var(--stone);font-size:13px;margin-bottom:14px}
 .modal__box textarea{width:100%;min-height:110px;padding:12px;border:1px solid var(--line);border-radius:12px;resize:vertical}
@@ -1631,6 +1631,7 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
       <input id="askReason" placeholder="retard, no-show, changement de table…" /></div>
     <div class="modal__row">
       <button class="btn btn--ghost" id="askNo">Non</button>
+      <button class="btn btn--m hide" id="askAlt">Autre</button>
       <button class="btn btn--m" id="askYes">Oui</button>
     </div>
   </div>
@@ -2307,7 +2308,8 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
     el.querySelectorAll('[data-free]').forEach(function(b){ b.addEventListener('click', async function(){
       var id=+b.getAttribute('data-free');
       var r=list.find(function(x){ return x.id===id; });
-      /* one tap, no confirm (it slows the rush): a mis-tap is undone from the toast */
+      var a=await ask('Libérer la table '+(r&&r.table_code||'')+' ?', (r?r.name:'Ce client')+' passera dans « Sans table ».', {yes:'Confirmer', no:'Annuler', danger:true});
+      if(!a.ok) return;
       var before=r?snap(r):null;
       b.disabled=true;
       await api('assign',{method:'POST',body:{id:id,action:'free',reason:'départ'}});
@@ -2319,7 +2321,8 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
       var tid=+b.getAttribute('data-freetbl'), rid=+b.getAttribute('data-fres'), code=b.getAttribute('data-fcode')||'';
       var r=list.find(function(x){ return x.id===rid; });
       var multi=r && r.merged_pairs;   /* booking holds more than one table */
-      /* one tap, no confirm; with a single table the toast can undo it */
+      var a=await ask('Libérer la table '+code+' ?', multi ? (r?r.name:'Le client')+' garde ses autres tables.' : (r?r.name:'Ce client')+' passera dans « Sans table ».', {yes:'Confirmer', no:'Annuler', danger:true});
+      if(!a.ok) return;
       busy(b,true);
       await api('assign',{method:'POST',body:{id:rid,action:'free_table',free_table_id:tid,reason:'départ'}});
       await loadReservations(); await loadStats(); if(typeof loadTables==='function') loadTables();
@@ -4193,6 +4196,7 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
     document.getElementById('askYes').textContent=opts.yes||'Oui';
     document.getElementById('askNo').textContent=opts.no||'Non';
     document.getElementById('askYes').classList.toggle('btn--no', !!opts.danger);
+    var alt=document.getElementById('askAlt'); alt.classList.toggle('hide', !opts.alt); if(opts.alt) alt.textContent=opts.alt;
     var wrap=document.getElementById('askReasonWrap'), inp=document.getElementById('askReason');
     wrap.classList.toggle('hide', !opts.reason);
     if(opts.reason){ inp.value=opts.reasonDefault||''; }
@@ -4249,8 +4253,9 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
   function askClose(v){
     show('askModal',false);
     var reason=document.getElementById('askReason').value.trim();
-    if(askResolve){ askResolve(v ? {ok:true, reason:reason} : {ok:false}); askResolve=null; }
+    if(askResolve){ askResolve(v ? {ok:true, alt:v==='alt', reason:reason} : {ok:false}); askResolve=null; }
   }
+  document.getElementById('askAlt').addEventListener('click', function(){ askClose('alt'); });
   document.getElementById('askYes').addEventListener('click', function(){ askClose(true); });
   document.getElementById('askNo').addEventListener('click', function(){ askClose(false); });
   document.getElementById('askModal').addEventListener('keydown', function(e){
@@ -4566,6 +4571,8 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
     if(READ_ONLY) return;
     var occ=BUSY[t.id];
     if(!occ || !occ.reservation_id || freeingTbl) return;
+    var a=await ask('Libérer la table '+t.code+' ?', occ.walkin ? 'Le client sans réservation est parti.' : (occ.name||'Ce client')+' passera dans « Sans table ».', {yes:'Confirmer', no:'Annuler', danger:true});
+    if(!a.ok) return;
     freeingTbl=true;
     try{
       var rid=occ.reservation_id, tid=t.id;
@@ -4758,11 +4765,17 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
             .then(function(a){ if(a.ok) pickChoose(n, id); });
           return;
         }
-        if(BUSY[id]){
-          ask('Table déjà prise', 'Cette table est occupée sur ce créneau. La réattribuer quand même ?', {yes:'Oui', danger:true})
-            .then(function(a){ if(a.ok) pickChoose(n, id); });
+        if(BUSY[id] && !pickAdd){
+          var occ=BUSY[id], moving=!!pickRes.table_id, who=occ.name||'un client';
+          ask('Table '+t.code+' prise par '+who,
+            moving ? 'Échanger : '+pickRes.name+' prend la table '+t.code+' et '+who+' prend la table '+(pickRes.table_code||'')+'.\n\n'+
+                     'Remplacer : '+pickRes.name+' prend la table '+t.code+' et '+who+' passe dans « Sans table ».'
+                   : pickRes.name+' prend la table '+t.code+' et '+who+' passe dans « Sans table ».',
+            {yes:'Remplacer', alt: moving?'Échanger':null, no:'Annuler', danger:true})
+            .then(function(a){ if(a.ok) placeOn(id, a.alt?'swap':'replace'); });
           return;
         }
+        if(BUSY[id]){ toast('Table '+t.code+' prise par '+(BUSY[id].name||'un client')+'.'); return; }
         pickChoose(n, id); return;
       });
     });
@@ -4790,12 +4803,18 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
       toast('Table ajoutée.', function(){ return undo(rid,'add_table',{child_table_id:cid, child_merged_into:back, table_id:prevTbl}); });
       return;
     }
-    if(pickRes._acceptFirst) await api('reservation-status',{method:'POST',body:{id:pickRes.id,status:'accepted'}});
-    var res=await api('assign',{method:'POST',body:{id:pickRes.id, table_id:pickSel}});
+    await placeOn(pickSel, null);
     b.disabled=false;
-    if(res.status!==200){ alert((res.data&&res.data.error)||'Impossible d\'attribuer cette table.'); return; }
-    show('pickModal',false); loadReservations(); loadTables();
   });
+  /* put the guest on a table; mode = 'replace' | 'swap' when someone is already there */
+  async function placeOn(tid, mode){
+    if(pickRes._acceptFirst) await api('reservation-status',{method:'POST',body:{id:pickRes.id,status:'accepted'}});
+    var res=await api('assign',{method:'POST',body:{id:pickRes.id, table_id:tid, mode:mode}});
+    if(res.status!==200){ alert((res.data&&res.data.error)||'Impossible d\'attribuer cette table.'); return; }
+    show('pickModal',false); loadReservations(); loadTables(); if(typeof loadWaiting==='function') loadWaiting();
+    if(mode==='swap') toast('Tables échangées.');
+    else if(mode==='replace') toast('Table attribuée. L’autre client est dans « Sans table ».');
+  }
 
   /* ---- new reservation (owner) ---- */
   /* day / time chips, matching the website's booking picker */
