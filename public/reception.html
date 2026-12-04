@@ -423,6 +423,7 @@ body.is-gerant .op__acts:not(:has(.op__thumb)), body.is-readonly .op__acts:not(:
 .modal__box{width:100%;max-width:480px;background:var(--card);border-radius:18px 18px 0 0;padding:20px 18px calc(20px + env(safe-area-inset-bottom));transform:translateY(22px);transition:transform .42s cubic-bezier(.16,1,.3,1);max-height:92svh;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 .modal.open .modal__box{transform:none}
 .modal__box--ask{max-width:400px}
+.ask__big{font:600 clamp(1.6rem,7vw,2.1rem)/1.15 var(--serif,Georgia,serif);color:var(--ink,#17150f);margin:2px 0 8px;overflow-wrap:anywhere}
 .ask__body{color:var(--stone);font-size:14.5px;line-height:1.6;margin:6px 0 14px;white-space:pre-line}
 .modal__box h3{font-size:18px;margin-bottom:4px}
 .modal__box .who{color:var(--stone);font-size:13px;margin-bottom:14px}
@@ -1630,6 +1631,7 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
 <div class="modal" id="askModal">
   <div class="modal__box modal__box--ask">
     <h3 id="askTitle">Confirmer</h3>
+    <div class="ask__big hide" id="askBig"></div>
     <p class="ask__body" id="askBody"></p>
     <div class="fg hide" id="askReasonWrap"><label>Motif</label>
       <input id="askReason" placeholder="retard, no-show, changement de table…" /></div>
@@ -2312,7 +2314,7 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
     el.querySelectorAll('[data-free]').forEach(function(b){ b.addEventListener('click', async function(){
       var id=+b.getAttribute('data-free');
       var r=list.find(function(x){ return x.id===id; });
-      var a=await ask('Libérer la table '+(r&&r.table_code||'')+' ?', (r?r.name:'Ce client')+' passera dans « Sans table ».', {yes:'Confirmer', no:'Annuler', danger:true});
+      var a=await ask('Libérer la table '+(r&&r.table_code||'')+' ?', 'Ce client passera dans « Sans table ».', {big:r?r.name:'', yes:'Confirmer', no:'Annuler', danger:true});
       if(!a.ok) return;
       var before=r?snap(r):null;
       b.disabled=true;
@@ -2325,7 +2327,7 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
       var tid=+b.getAttribute('data-freetbl'), rid=+b.getAttribute('data-fres'), code=b.getAttribute('data-fcode')||'';
       var r=list.find(function(x){ return x.id===rid; });
       var multi=r && r.merged_pairs;   /* booking holds more than one table */
-      var a=await ask('Libérer la table '+code+' ?', multi ? (r?r.name:'Le client')+' garde ses autres tables.' : (r?r.name:'Ce client')+' passera dans « Sans table ».', {yes:'Confirmer', no:'Annuler', danger:true});
+      var a=await ask('Libérer la table '+code+' ?', multi ? 'Ce client garde ses autres tables.' : 'Ce client passera dans « Sans table ».', {big:r?r.name:'', yes:'Confirmer', no:'Annuler', danger:true});
       if(!a.ok) return;
       busy(b,true);
       await api('assign',{method:'POST',body:{id:rid,action:'free_table',free_table_id:tid,reason:'départ'}});
@@ -4197,6 +4199,7 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
     opts=opts||{};
     document.getElementById('askTitle').textContent=title;
     document.getElementById('askBody').textContent=body||'';
+    var big=document.getElementById('askBig'); big.textContent=opts.big||''; big.classList.toggle('hide', !opts.big);
     document.getElementById('askYes').textContent=opts.yes||'Oui';
     document.getElementById('askNo').textContent=opts.no||'Non';
     document.getElementById('askYes').classList.toggle('btn--no', !!opts.danger);
@@ -4575,7 +4578,7 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
     if(READ_ONLY) return;
     var occ=BUSY[t.id];
     if(!occ || !occ.reservation_id || freeingTbl) return;
-    var a=await ask('Libérer la table '+t.code+' ?', occ.walkin ? 'Le client sans réservation est parti.' : (occ.name||'Ce client')+' passera dans « Sans table ».', {yes:'Confirmer', no:'Annuler', danger:true});
+    var a=await ask('Libérer la table '+t.code+' ?', occ.walkin ? 'Le client sans réservation est parti.' : 'Ce client passera dans « Sans table ».', {big:occ.walkin?'':(occ.name||''), yes:'Confirmer', no:'Annuler', danger:true});
     if(!a.ok) return;
     freeingTbl=true;
     try{
@@ -4779,11 +4782,11 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
         }
         if(BUSY[id] && !pickAdd){
           var occ=BUSY[id], moving=!!pickRes.table_id, who=occ.name||'un client';
-          ask('Table '+t.code+' prise par '+who,
+          ask('Table '+t.code+' prise par',
             moving ? 'Échanger : '+pickRes.name+' prend la table '+t.code+' et '+who+' prend la table '+(pickRes.table_code||'')+'.\n\n'+
                      'Remplacer : '+pickRes.name+' prend la table '+t.code+' et '+who+' passe dans « Sans table ».'
                    : pickRes.name+' prend la table '+t.code+' et '+who+' passe dans « Sans table ».',
-            {yes:'Remplacer', alt: moving?'Échanger':null, no:'Annuler', danger:true})
+            {big:who, yes:'Remplacer', alt: moving?'Échanger':null, no:'Annuler', danger:true})
             .then(function(a){ if(a.ok) placeOn(id, a.alt?'swap':'replace'); });
           return;
         }
