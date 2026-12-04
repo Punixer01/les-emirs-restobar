@@ -2307,13 +2307,10 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
     el.querySelectorAll('[data-free]').forEach(function(b){ b.addEventListener('click', async function(){
       var id=+b.getAttribute('data-free');
       var r=list.find(function(x){ return x.id===id; });
-      var a=await ask('Libérer la table '+(r&&r.table_code||''),
-        (r?r.name:'Ce client')+' repassera dans « Acceptées sans table ». La table redevient libre immédiatement.',
-        {reason:true, reasonDefault:'retard', yes:'Oui, libérer', danger:true});
-      if(!a.ok) return;
+      /* one tap, no confirm (it slows the rush): a mis-tap is undone from the toast */
       var before=r?snap(r):null;
       b.disabled=true;
-      await api('assign',{method:'POST',body:{id:id,action:'free',reason:a.reason||'—'}});
+      await api('assign',{method:'POST',body:{id:id,action:'free',reason:'départ'}});
       await loadReservations(); await loadStats(); if(typeof loadTables==='function') loadTables();
       toast('Table libérée.', before?function(){ return undo(id,'free',before); }:null);
     }); });
@@ -2322,15 +2319,15 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
       var tid=+b.getAttribute('data-freetbl'), rid=+b.getAttribute('data-fres'), code=b.getAttribute('data-fcode')||'';
       var r=list.find(function(x){ return x.id===rid; });
       var multi=r && r.merged_pairs;   /* booking holds more than one table */
-      var a=await ask('Libérer la table '+code+' ?',
-        multi ? 'La table '+code+' redevient libre. '+(r?r.name:'Le client')+' garde ses autres tables.'
-              : (r?r.name:'Ce client')+' repassera dans « Acceptées sans table ». La table redevient libre immédiatement.',
-        {reason:true, reasonDefault:'départ', yes:'Oui, libérer', danger:true});
-      if(!a.ok) return;
+      /* one tap, no confirm; with a single table the toast can undo it */
       busy(b,true);
-      await api('assign',{method:'POST',body:{id:rid,action:'free_table',free_table_id:tid,reason:a.reason||'—'}});
+      await api('assign',{method:'POST',body:{id:rid,action:'free_table',free_table_id:tid,reason:'départ'}});
       await loadReservations(); await loadStats(); if(typeof loadTables==='function') loadTables();
-      toast('Table '+code+' libérée.');
+      toast('Table '+code+' libérée.', multi ? null : async function(){
+        var back=await api('assign',{method:'POST',body:{id:rid, table_id:tid}});
+        if(back.status!==200 || !back.data.ok) toast((back.data&&back.data.error)||'Annulation impossible.');
+        loadReservations(); loadStats(); if(typeof loadTables==='function') loadTables();
+      });
     }); });
     el.querySelectorAll('[data-addtbl]').forEach(function(b){ b.addEventListener('click', function(){
       var r=list.find(function(x){ return x.id===+b.getAttribute('data-addtbl'); });
@@ -4617,15 +4614,7 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
     var t=editingTable, occ=t&&BUSY[t.id];
     if(!occ || !occ.reservation_id) return;
     show('tblModal',false);
-    var a=await ask('Libérer la table '+t.code+' ?',
-      occ.walkin ? 'Le client sans réservation est parti. La table redevient libre immédiatement.'
-                 : (occ.name||'Ce client')+' repassera dans « Acceptées sans table ». La table redevient libre immédiatement.',
-      {reason:true, reasonDefault:'départ', yes:'Oui, libérer', danger:true});
-    if(!a.ok) return;
-    var res=await api('assign',{method:'POST',body:{id:occ.reservation_id, action:'free', reason:a.reason||'départ'}});
-    if(res.status!==200 || !res.data.ok){ toast((res.data&&res.data.error)||'Impossible de libérer la table.'); return; }
-    toast('Table '+t.code+' libérée.');
-    loadTables(); loadReservations(); loadStats();
+    freeFromPlan(t);   /* one tap, same as on the plan: undo from the toast */
   });
   document.getElementById('tblAdd').addEventListener('click', function(){ openTable(null); });
   /* "En service" and "Bloquée" are opposite states: toggling one clears the other */
