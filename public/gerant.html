@@ -418,6 +418,7 @@ body.is-gerant .op__acts:not(:has(.op__thumb)), body.is-readonly .op__acts:not(:
 .modal.open{opacity:1;visibility:visible}
 /* table picker: the guest's current table, outlined in gold */
 .row__name--go{cursor:pointer}
+.row.row--focus{box-shadow:0 0 0 3px var(--gold,#a98c4b);border-radius:14px;background:#fbf3e2}
 .row__tbl{font:600 13px var(--sans,Inter,sans-serif);color:var(--gold,#a98c4b);white-space:nowrap}
 .tbl.tbl--cur{box-shadow:0 0 0 3px var(--gold,#a98c4b);background:#fbf3e2}
 /* a confirm always sits on top of the window that asked it (table picker, table editor…) */
@@ -2201,6 +2202,7 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
 
 
   /* reservations */
+  var resFocus=null;                       // {id, until}: card to show after the next draw
   async function loadReservations(){
     var status=CUR_FILTER;
     /* En attente shows EVERY pending request, all dates, in chronological order,
@@ -2264,7 +2266,7 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
         a='<button class="btn btn--sm btn--ghost" data-restore="'+r.id+'">Rétablir</button>'+call;
       } else { a=call; }
       a+='<button class="btn btn--sm btn--ghost btn--ico" data-msg="'+r.id+'" data-nm="'+esc(r.name)+'" data-ph="'+esc(r.phone)+'" data-em="'+esc(r.email||'')+'" aria-label="Écrire à '+esc(r.name)+'" title="Écrire au client"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="15" rx="2.5"/><path d="m3 7 8.2 5.6a1.5 1.5 0 0 0 1.6 0L21 7"/></svg><span class="btn__lbl">Message</span></button>';
-      return '<div class="row">'+
+      return '<div class="row" data-rid="'+r.id+'">'+
         '<div class="row__main">'+
           '<div class="row__name'+(r.table_id?' row__name--go" data-goplan="'+r.id+'" title="Voir sa table sur le plan':'')+'">'+esc(r.name)+(r.table_id?' <span class="row__tbl">· table '+esc(r.table_code||'')+' ›</span>':'')+(r.lang==='en'?' <span class="pill pill--en" title="Ce client a réservé en anglais">EN</span>':'')+'</div>'+
           '<div class="row__tags"><span class="pill pill--'+r.seating+'">'+seat(r.seating)+'</span>'+tags(r)+'</div>'+
@@ -2292,6 +2294,10 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
       el.innerHTML=out;
     } else {
       el.innerHTML=cards.join('');
+    }
+    if(resFocus && Date.now()<resFocus.until){
+      var fr=el.querySelector('.row[data-rid="'+resFocus.id+'"]');
+      if(fr){ fr.classList.add('row--focus'); try{ fr.scrollIntoView({block:'center',behavior:'smooth'}); }catch(e){} }
     }
     markScanHit(false);
     el.querySelectorAll('[data-act]').forEach(function(b){ b.addEventListener('click', async function(){
@@ -4614,6 +4620,11 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
       var rb=await api('assign',{method:'POST',body:{id:occ.reservation_id, action:'back'}});
       if(rb.status!==200 || !rb.data.ok){ toast((rb.data&&rb.data.error)||'Impossible.'); return; }
       toast((occ.name||'Le client')+' est revenu dans les réservations.');
+      resFocus={id:occ.reservation_id, until:Date.now()+8000};
+      var fd=document.getElementById('fDate'); fd.value=document.getElementById('planDate').value||todayStr();
+      fd.dispatchEvent(new Event('change',{bubbles:true}));      // keeps the written-out date label in step
+      _lastTabAt=0; activateTab(document.querySelector('.tab[data-tab="demandes"]'));
+      CUR_FILTER='@accepted'; markActiveKpi();
       loadTables(); loadReservations(); loadStats();
       return;
     }
