@@ -417,6 +417,8 @@ body.is-gerant .op__acts:not(:has(.op__thumb)), body.is-readonly .op__acts:not(:
 .modal{position:fixed;inset:0;z-index:70;background:rgba(24,21,16,.5);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);display:flex;align-items:flex-end;justify-content:center;opacity:0;visibility:hidden;transition:opacity .28s ease,visibility .28s;overflow:hidden}
 .modal.open{opacity:1;visibility:visible}
 /* table picker: the guest's current table, outlined in gold */
+.row__name--go{cursor:pointer}
+.row__tbl{font:600 13px var(--sans,Inter,sans-serif);color:var(--gold,#a98c4b);white-space:nowrap}
 .tbl.tbl--cur{box-shadow:0 0 0 3px var(--gold,#a98c4b);background:#fbf3e2}
 /* a confirm always sits on top of the window that asked it (table picker, table editor…) */
 #askModal{z-index:90}
@@ -1935,6 +1937,15 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
      guard so a horizontal swipe on the tab strip still scrolls instead of
      switching. The trailing click is de-duped so it never fires twice. */
   var _lastTabAt=0;
+  /* Réservations → tap the client → Plan de salle on his day and room, his table outlined */
+  var planFocus=null;                      // {id, until}: table to outline after the next draw
+  function goPlan(r){
+    document.getElementById('planDate').value=r.res_date;
+    var z=r.table_zone||''; if(!WINTER && z==='verriere') z='terrace';
+    if(z) document.getElementById('planZone').value=z;
+    planFocus={id:r.table_id, until:Date.now()+8000};
+    _lastTabAt=0; activateTab(document.querySelector('.tab[data-tab="salle"]'));   // loads the plan
+  }
   function activateTab(t){
     if(!t) return;
     var now=Date.now(); if(now-_lastTabAt<450) return;   // ignore the echo click after a pointerup
@@ -2255,7 +2266,7 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
       a+='<button class="btn btn--sm btn--ghost btn--ico" data-msg="'+r.id+'" data-nm="'+esc(r.name)+'" data-ph="'+esc(r.phone)+'" data-em="'+esc(r.email||'')+'" aria-label="Écrire à '+esc(r.name)+'" title="Écrire au client"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="15" rx="2.5"/><path d="m3 7 8.2 5.6a1.5 1.5 0 0 0 1.6 0L21 7"/></svg><span class="btn__lbl">Message</span></button>';
       return '<div class="row">'+
         '<div class="row__main">'+
-          '<div class="row__name">'+esc(r.name)+(r.lang==='en'?' <span class="pill pill--en" title="Ce client a réservé en anglais">EN</span>':'')+'</div>'+
+          '<div class="row__name'+(r.table_id?' row__name--go" data-goplan="'+r.id+'" title="Voir sa table sur le plan':'')+'">'+esc(r.name)+(r.table_id?' <span class="row__tbl">· table '+esc(r.table_code||'')+' ›</span>':'')+(r.lang==='en'?' <span class="pill pill--en" title="Ce client a réservé en anglais">EN</span>':'')+'</div>'+
           '<div class="row__tags"><span class="pill pill--'+r.seating+'">'+seat(r.seating)+'</span>'+tags(r)+'</div>'+
           '<div class="row__when">'+fdate(r.res_date)+' · <b>'+ftime(r.res_time)+'</b> · '+r.party_size+' couv.</div>'+
           /* only what the guest actually gave — never an empty phone link */
@@ -2383,6 +2394,7 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
       r._acceptFirst = (r.status==='pending');       // accept and seat in one move
       openPicker(r);
     }); });
+    el.querySelectorAll('[data-goplan]').forEach(function(b){ b.addEventListener('click', function(){ var r=list.find(function(x){ return x.id===+b.getAttribute('data-goplan'); }); if(r) goPlan(r); }); });
     el.querySelectorAll('[data-editres]').forEach(function(b){ b.addEventListener('click', function(){ var r=list.find(function(x){ return x.id===+b.getAttribute('data-editres'); }); if(r) openEditRes(r); }); });
     el.querySelectorAll('[data-msg]').forEach(function(b){ b.addEventListener('click', function(){ openModal({reservationId:+b.getAttribute('data-msg'), name:b.getAttribute('data-nm'), phone:b.getAttribute('data-ph'), email:b.getAttribute('data-em')}); }); });
   }
@@ -4359,6 +4371,10 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
     var canvas=document.getElementById('planCanvas');
     list.forEach(function(t){ wireDrag(canvas.querySelector('[data-t="'+t.id+'"]'), t); });
     initPlanZoom(el, canvas, list);
+    if(planFocus && Date.now()<planFocus.until){
+      var fn=canvas.querySelector('[data-t="'+planFocus.id+'"]');
+      if(fn){ fn.classList.add('tbl--cur'); try{ fn.scrollIntoView({block:'center',inline:'center',behavior:'smooth'}); }catch(e){} }
+    }
   }
   /* the lock + zoom controls live UNDER the plan (static), wired once */
   (function(){
