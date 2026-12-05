@@ -35,6 +35,17 @@ async function logTableEvent(tableId, resId, kind, byRole, reason, guest) {
   } catch (e) { console.error("[table event]", e); }
 }
 
+/* the guest goes back to the reservations list: accepted, not arrived, no table.
+   The arrival count is undone so a later "Arrivé" does not count twice. */
+async function sendBack(id) {
+  const h = (await sql`select client_id, arrived_at from reservations where id = ${id}`)[0] || {};
+  if (h.client_id && h.arrived_at)
+    await sql`update clients set on_time = max(0, on_time - 1),
+              bookings_completed = max(0, bookings_completed - 1) where id = ${h.client_id}`;
+  await sql`update reservations set table_id = null, status = 'accepted', arrived_at = null, seated_at = null,
+            late_minutes = null, waiting = 0, updated_at = datetime('now') where id = ${id}`;
+}
+
 export default async (req) => {
   if (req.method !== "POST") return json({ error: "method" }, 405);
   const me = auth(req, WRITERS);
@@ -83,16 +94,8 @@ export default async (req) => {
             return json({ error: "Échange impossible : l’autre table est prise à cette heure-là." }, 409);
         }
         const give = mode === "swap" ? r.table_id : null;
-        if (mode === "back") {
-          const h = (await sql`select client_id, arrived_at from reservations where id = ${hit.id}`)[0] || {};
-          /* undo the arrival count, so marking them "Arrivé" again later doesn't count twice */
-          if (h.client_id && h.arrived_at)
-            await sql`update clients set on_time = max(0, on_time - 1),
-                      bookings_completed = max(0, bookings_completed - 1) where id = ${h.client_id}`;
-          await sql`update reservations set table_id = null, status = 'accepted', arrived_at = null, seated_at = null,
-                    late_minutes = null, waiting = 0, updated_at = datetime('now') where id = ${hit.id}`;
-        } else
-        await sql`update reservations set table_id = ${give}, updated_at = datetime('now') where id = ${hit.id}`;
+        if (mode === "back") await sendBack(hit.id);
+        else await sql`update reservations set table_id = ${give}, updated_at = datetime('now') where id = ${hit.id}`;
         await logTableEvent(tid, hit.id, "free", me.role, mode === "swap" ? "échange de table" : mode === "back" ? "retour aux réservations, table donnée à " + r.name : "table donnée à " + r.name, hit.name);
         if (give) await logTableEvent(give, hit.id, "assign", me.role, "échange de table", hit.name);
       }
@@ -166,6 +169,14 @@ export default async (req) => {
                            where id = ${id} returning *`;
     await logTableEvent(freed, id, "free", me.role, b.reason || null, r.name);
     return json({ ok: true, reservation: rows[0], freed_table: freed });
+  }
+
+  /* plan de salle: « Retour aux réservations » for the guest on a table */
+  if (action === "back") {
+    await sendBack(id);
+    await logTableEvent(r.table_id, id, "free", me.role, "retour aux réservations", r.name);
+    const rows = await sql`select * from reservations where id = ${id}`;
+    return json({ ok: true, reservation: rows[0], freed_table: r.table_id });
   }
 
   if (action === "wait") {

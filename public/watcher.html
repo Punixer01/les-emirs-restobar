@@ -4577,13 +4577,30 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
   /* one tap = table libérée. No confirm (it slows the rush); a mis-tap is undone
      from the toast, which puts the booking back on the same table (the server
      refuses if someone else has taken it meanwhile). */
-  var freeingTbl=false;
+  var freeingTbl=false, NL=String.fromCharCode(10);
   async function freeFromPlan(t){
     if(READ_ONLY) return;
     var occ=BUSY[t.id];
     if(!occ || !occ.reservation_id || freeingTbl) return;
-    var a=await ask('Libérer la table '+t.code+' ?', occ.walkin ? 'Le client sans réservation est parti.' : 'Ce client passera dans « Sans table ».', {big:occ.walkin?'':(occ.name||''), yes:'Confirmer', no:'Annuler', danger:true});
+    var a = occ.walkin
+      ? await ask('Libérer la table '+t.code+' ?', 'Le client sans réservation est parti.', {yes:'Libérer la table', no:'Annuler', danger:true})
+      : await ask('Table '+t.code, '<b>Libérer la table</b> : le client passe dans « Sans table ».'+NL+NL+
+                  '<b>Changer la table</b> : choisir une autre table pour ce client.'+NL+NL+
+                  '<b>Retour aux réservations</b> : le client repasse dans « Pas encore arrivés », sans table.',
+                  {html:true, big:occ.name||'', yes:'Libérer la table', alt:'Changer la table', alt2:'Retour aux réservations', no:'Annuler', danger:true});
     if(!a.ok) return;
+    if(a.alt){                                           // Changer la table → the usual picker
+      var rl=await api('reservations?'+planParams()), rr=((rl.data&&rl.data.reservations)||[]).find(function(x){ return x.id===occ.reservation_id; });
+      if(rr) openPicker(rr); else toast('Réservation introuvable.');
+      return;
+    }
+    if(a.alt2){                                          // Retour aux réservations
+      var rb=await api('assign',{method:'POST',body:{id:occ.reservation_id, action:'back'}});
+      if(rb.status!==200 || !rb.data.ok){ toast((rb.data&&rb.data.error)||'Impossible.'); return; }
+      toast((occ.name||'Le client')+' est revenu dans les réservations.');
+      loadTables(); loadReservations(); loadStats();
+      return;
+    }
     freeingTbl=true;
     try{
       var rid=occ.reservation_id, tid=t.id;
