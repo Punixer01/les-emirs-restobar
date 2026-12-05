@@ -425,7 +425,7 @@ body.is-gerant .op__acts:not(:has(.op__thumb)), body.is-readonly .op__acts:not(:
 .modal__box--ask{max-width:400px}
 .ask__big{font:700 clamp(1.6rem,7vw,2.1rem)/1.15 var(--serif,Georgia,serif);color:var(--ink,#17150f);margin:2px 0 8px;overflow-wrap:anywhere}
 .ask__body{color:var(--stone);font-size:14.5px;line-height:1.6;margin:6px 0 14px;white-space:pre-line}
-.ask__pers{font-weight:700;font-size:16px;color:var(--marine,#1f473f);margin:-4px 0 8px}
+.ask__pax{font:700 15px/1 var(--sans,Inter,sans-serif);color:var(--ink,#17150f);white-space:nowrap;vertical-align:middle;margin-left:6px}
 .ask__body b{color:var(--ink,#17150f);font-weight:700}
 .modal__box h3{font-size:18px;margin-bottom:4px}
 .modal__box .who{color:var(--stone);font-size:13px;margin-bottom:14px}
@@ -1634,7 +1634,6 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
   <div class="modal__box modal__box--ask">
     <h3 id="askTitle">Confirmer</h3>
     <div class="ask__big hide" id="askBig"></div>
-    <div class="ask__pers hide" id="askPers"></div>
     <p class="ask__body" id="askBody"></p>
     <div class="fg hide" id="askReasonWrap"><label>Motif</label>
       <input id="askReason" placeholder="retard, no-show, changement de table…" /></div>
@@ -4199,13 +4198,12 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
   /* One styled yes/no dialog instead of the browser's prompt boxes — the owner
      asked to be asked properly before anything destructive. */
   var askResolve=null;
-  function pers(n){ n=+n||0; return n ? n+(n>1?' personnes':' personne') : ''; }
   function ask(title, body, opts){
     opts=opts||{};
     document.getElementById('askTitle').textContent=title;
-    var bd=document.getElementById('askBody'); if(opts.html) bd.innerHTML=body||''; else bd.textContent=body||'';
-    var big=document.getElementById('askBig'); big.textContent=opts.big||''; big.classList.toggle('hide', !opts.big);
-    var pe=document.getElementById('askPers'); pe.textContent=pers(opts.pers); pe.classList.toggle('hide', !opts.pers);
+    var bd=document.getElementById('askBody'); if(opts.html) bd.innerHTML=body||''; else bd.textContent=body||''; bd.classList.toggle('hide', !body);
+    var big=document.getElementById('askBig'); big.textContent=opts.big||''; big.classList.toggle('hide', !opts.big && !opts.pers);
+    if(+opts.pers){ var px=document.createElement('span'); px.className='ask__pax'; px.textContent='('+(+opts.pers)+' pax)'; big.appendChild(px); }
     document.getElementById('askYes').textContent=opts.yes||'Oui';
     document.getElementById('askNo').textContent=opts.no||'Non';
     document.getElementById('askYes').classList.toggle('btn--no', !!opts.danger);
@@ -4581,17 +4579,15 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
   /* one tap = table libérée. No confirm (it slows the rush); a mis-tap is undone
      from the toast, which puts the booking back on the same table (the server
      refuses if someone else has taken it meanwhile). */
-  var freeingTbl=false, NL=String.fromCharCode(10);
+  var freeingTbl=false;
   async function freeFromPlan(t){
     if(READ_ONLY) return;
     var occ=BUSY[t.id];
     if(!occ || !occ.reservation_id || freeingTbl) return;
     var a = occ.walkin
-      ? await ask('Libérer la table '+t.code+' ?', 'Le client sans réservation est parti.', {pers:occ.party, yes:'Libérer la table', no:'Annuler', danger:true})
-      : await ask('Table '+t.code, '<b>Libérer la table</b> : le client passe dans « Sans table ».'+NL+NL+
-                  '<b>Changer la table</b> : choisir une autre table pour ce client.'+NL+NL+
-                  '<b>Retour aux réservations</b> : le client repasse dans « Pas encore arrivés », sans table.',
-                  {html:true, big:occ.name||'', pers:occ.party, yes:'Libérer la table', alt:'Changer la table', alt2:'Retour aux réservations', no:'Annuler', danger:true});
+      ? await ask('Libérer la table '+t.code+' ?', '', {big:'Sans réservation', pers:occ.party, yes:'Libérer la table', no:'Annuler', danger:true})
+      : await ask('Table '+t.code, '',
+                  {big:occ.name||'', pers:occ.party, yes:'Libérer la table', alt:'Changer la table', alt2:'Retour aux réservations', no:'Annuler', danger:true});
     if(!a.ok) return;
     if(a.alt){                                           // Changer la table → the usual picker
       var rl=await api('reservations?'+planParams()), rr=((rl.data&&rl.data.reservations)||[]).find(function(x){ return x.id===occ.reservation_id; });
@@ -4807,7 +4803,7 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
         }
         if(BUSY[id] && !pickAdd){
           var occ=BUSY[id], moving=!!pickRes.table_id, who=occ.name||'un client';
-          var B=function(x){ return '<b>'+esc(x)+'</b>'; }, me=B(pickRes.name)+(pickRes.party_size?' ('+pers(pickRes.party_size)+')':''), them=B(who), here=B(t.code);
+          var B=function(x){ return '<b>'+esc(x)+'</b>'; }, me=B(pickRes.name)+(pickRes.party_size?' ('+pickRes.party_size+' pax)':''), them=B(who), here=B(t.code);
           ask('Table '+t.code+' prise par',
             moving ? '<b>Échanger</b> : '+me+' prend la table '+here+' et '+them+' prend la table '+B(pickRes.table_code||'')+'.\n\n'+
                      '<b>Remplacer</b> : '+me+' prend la table '+here+' et '+them+' passe dans « Sans table ».'
