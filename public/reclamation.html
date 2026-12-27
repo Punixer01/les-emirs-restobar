@@ -145,7 +145,7 @@ textarea{resize:vertical;min-height:160px}
         </div>
         <div class="row">
           <div><label for="name"><span data-t="lName">Nom</span> *</label><input id="name" autocomplete="name" maxlength="120" /></div>
-          <div><label for="phone"><span data-t="lPhone">Téléphone</span> *</label><input id="phone" type="tel" autocomplete="tel" inputmode="tel" /></div>
+          <div><label for="phone"><span data-t="lPhone">Téléphone</span> <small data-t="opt">(facultatif)</small></label><input id="phone" type="tel" autocomplete="tel" inputmode="tel" /></div>
         </div>
         <div class="row">
           <div><label for="email"><span data-t="lEmail">Email</span> <small data-t="opt">(facultatif)</small></label><input id="email" type="email" autocomplete="email" /></div>
@@ -252,12 +252,11 @@ textarea{resize:vertical;min-height:160px}
     var name=v("name"), phone=v("phone"), email=v("email"), day=v("day"), text=v("body");
     msg.className="msg";
     if(!name){ msg.textContent=T[lang].eName; return; }
-    if(!phone){ msg.textContent=T[lang].ePhone; return; }
     if(text.length<2){ msg.textContent=T[lang].eBody; return; }
     /* the [Réclamation] tag routes it to reclamation@lesemirs.com and the dashboards (French, for the staff) */
     var head=[topic ? "Sujet : "+TOPIC_FR[topic] : "", day ? "Visite du "+day.split("-").reverse().join("/") : ""].filter(Boolean).join(" · ");
     var body="[Réclamation] "+(head ? head+"\n" : "")+text;
-    var payload={name:name, phone:phone, body:body}; if(/.+@.+\..+/.test(email)) payload.email=email;
+    var payload={name:name, body:body}; if(phone) payload.phone=phone; if(/.+@.+\..+/.test(email)) payload.email=email;
     btn.disabled=true; msg.className="msg ok"; msg.textContent=T[lang].sending;
     fetch("/api/messages",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload)})
       .then(function(r){ return r.json().catch(function(){ return {}; }); })
