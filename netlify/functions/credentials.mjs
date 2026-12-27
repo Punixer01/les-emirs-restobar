@@ -14,12 +14,13 @@ export default async (req) => {
   /* which codes exist — never their values — so the owner sees at a glance
      whether a staff code was really saved */
   if (req.method === "GET") {
-    const rows = await sql`select key from settings where key in ('owner_code','reception_code','gerant_code','watcher_code')`;
+    const rows = await sql`select key from settings where key in ('owner_code','reception_code','manager_code','gerant_code','watcher_code')`;
     const has = new Set(rows.map((r) => r.key));
     const env = process.env;
     return json({ codes: {
       owner: has.has("owner_code") || !!env.OWNER_CODE,
       reception: has.has("reception_code") || !!env.RECEPTION_CODE,
+      manager: has.has("manager_code") || !!env.MANAGER_CODE,
       gerant: has.has("gerant_code") || !!env.GERANT_CODE,
       watcher: has.has("watcher_code") || !!env.WATCHER_CODE,
     } });
@@ -31,7 +32,7 @@ export default async (req) => {
   /* "Déconnecter tous les appareils": every staff phone must log in again;
      the owner's own device gets a fresh login so he stays in */
   if (b.action === "logout_all") {
-    const g = await bumpSessions(["owner", "reception", "gerant", "watcher"]);
+    const g = await bumpSessions(["owner", "reception", "manager", "gerant", "watcher"]);
     return json({ ok: true, token: issueToken("owner", undefined, g.owner), audit: { logout_all: true } });
   }
 
@@ -47,6 +48,7 @@ export default async (req) => {
   try {
     await set("owner_code", b.owner_code);
     await set("reception_code", b.reception_code);
+    await set("manager_code", b.manager_code);
     await set("gerant_code", b.gerant_code);
     await set("watcher_code", b.watcher_code);
   } catch (e) {

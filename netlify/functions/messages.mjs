@@ -71,7 +71,7 @@ const inList = (arr) => arr.map(() => "?").join(",");
 
 export default async (req) => {
   if (req.method === "GET") {
-    const me = auth(req, ["owner", "reception", "gerant"]);   // no Messages for a watcher
+    const me = auth(req, ["owner", "reception", "manager", "gerant"]);   // no Messages for a watcher
     if (!me) return json({ error: "unauthorized" }, 401);
     const url = new URL(req.url);
     const owner = me.role === "owner";                // emails are the owner's only
@@ -159,7 +159,7 @@ export default async (req) => {
 
     // owner action: mark read
     if (b.action === "read") {
-      const me = auth(req, ["owner", "reception", "gerant"]);   // no Messages for a watcher
+      const me = auth(req, ["owner", "reception", "manager", "gerant"]);   // no Messages for a watcher
       if (!me) return json({ error: "unauthorized" }, 401);
       if (b.id) await sql`update messages set is_read = 1 where id = ${b.id}`;
       else await sql`update messages set is_read = 1 where direction = 'inbound' and is_read = 0`;

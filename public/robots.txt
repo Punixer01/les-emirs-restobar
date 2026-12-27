@@ -7,6 +7,8 @@ Disallow: /admin
 Disallow: /admin.html
 Disallow: /reception
 Disallow: /reception.html
+Disallow: /manager
+Disallow: /manager.html
 Disallow: /gerant
 Disallow: /gerant.html
 Disallow: /watcher

@@ -62,14 +62,15 @@ function sameHash(a, b) {
      gerant    — the reception dashboard + Crédits, but never a deletion and
                  never the "solde initial"
      reception — the service dashboard
+     manager   — a second reception login (same rights, own code and history)
      watcher   — read-only: sees the service live, changes nothing
    Plus one machine, outside STAFF:
      camera    — the SalleVue box at the restaurant. It reads the floor plan
                  and nothing else: no bookings, no guests. Its code is the
                  Pages secret CAMERA_CODE and its login lasts one day, so
                  changing that secret cuts the box off within a day.        */
-export const STAFF = ["owner", "reception", "gerant", "watcher"];
-export const WRITERS = ["owner", "reception", "gerant"];          // everyone but the watcher
+export const STAFF = ["owner", "reception", "manager", "gerant", "watcher"];
+export const WRITERS = ["owner", "reception", "manager", "gerant"];          // everyone but the watcher
 export const isWatcher = (me) => !!me && me.role === "watcher";
 /* the three Crédits actions the owner keeps for himself */
 export const OWNER_ONLY_DEBT_ACTIONS = ["delete_op", "delete_account", "set_opening", "edit_op", "edit_account", "set_photo"];
@@ -77,6 +78,7 @@ export const OWNER_ONLY_DEBT_ACTIONS = ["delete_op", "delete_account", "set_open
 const CODE_KEYS = [
   ["owner_code", "OWNER_CODE", "owner"],
   ["reception_code", "RECEPTION_CODE", "reception"],
+  ["manager_code", "MANAGER_CODE", "manager"],
   ["gerant_code", "GERANT_CODE", "gerant"],
   ["watcher_code", "WATCHER_CODE", "watcher"],
   ["camera_code", "CAMERA_CODE", "camera"],      // env secret only, never set from the dashboard
@@ -118,7 +120,7 @@ export async function codeToRole(code) {
   let stored = {};
   try {
     const rows = await sql`select key, value from settings
-                            where key in ('owner_code','reception_code','gerant_code','watcher_code')`;
+                            where key in ('owner_code','reception_code','manager_code','gerant_code','watcher_code')`;
     rows.forEach((r) => { stored[r.key] = r.value; });
   } catch (e) { /* settings unavailable — fall back to env */ }
   const h = hashCode(c);

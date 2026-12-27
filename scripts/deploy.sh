@@ -15,7 +15,7 @@ WRANGLER="env -u CLOUDFLARE_API_TOKEN ./node_modules/.bin/wrangler"
 # reception, gérant and watcher are byte-for-byte copies of the owner dashboard
 # (each page decides what it shows from its own URL); never let them drift
 # — except the install file: each installed app must open its OWN address
-for page in reception gerant watcher; do
+for page in reception manager gerant watcher; do
   cp public/admin.html "public/$page.html"
   sed -i "s#/admin.webmanifest#/$page.webmanifest#" "public/$page.html"
 done

@@ -243,7 +243,7 @@ async function create(req) {
   const walkin = staff && body.walkin === true;
   const status = walkin ? "seated" : (staff ? "accepted" : "pending");
   /* who added it, so every dashboard shows "ajoutée par la réception / la gérance / la direction" */
-  const source = walkin ? "walkin" : (staff ? ({ owner: "owner", gerant: "gerant" }[me.role] || "reception") : "web");
+  const source = walkin ? "walkin" : (staff ? ({ owner: "owner", gerant: "gerant", manager: "manager" }[me.role] || "reception") : "web");
 
   /* the language the guest used on the site: every message we send back — the
      confirmation, the pass, the cancellation — follows it */

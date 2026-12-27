@@ -70,7 +70,7 @@ export default async (req) => {
      driven by status='pending', so accepting alone drops it from review. */
   const before = await sql`select status, arrived_at from reservations where id = ${id}`;
   /* who refused / cancelled, stamped on the card: "Refusé par la réception" */
-  const who = { owner: "la direction", gerant: "le gérant", reception: "la réception" }[me.role] || "l’équipe";
+  const who = { owner: "la direction", gerant: "le gérant", reception: "la réception", manager: "le manager" }[me.role] || "l’équipe";
   const stamp = status === "declined" ? "Refusé par " + who : null;
   /* a refusal stamp goes away if the booking is later accepted again */
   const rows = await sql`update reservations set status = ${status}, updated_at = datetime('now'),

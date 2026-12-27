@@ -336,7 +336,7 @@ body.is-gerant .op__acts:not(:has(.op__thumb)), body.is-readonly .op__acts:not(:
 .ac-item .jr__t{padding-top:2px}
 .ac-who{font-size:11px;font-weight:700;padding:3px 8px;border-radius:100px;background:#efe9dd;color:#4a4439;margin-top:1px}
 .ac-who--owner{background:#1f473f;color:#fff}
-.ac-who--reception{background:#e4eee9;color:#1f473f}
+.ac-who--reception, .ac-who--manager{background:#e4eee9;color:#1f473f}
 .ac-who--gerant{background:#f5ecd6;color:#8a6d1f}
 .ac-who--watcher{background:#eaf0f7;color:#34598a}
 .ac-who--anon{background:#f6e3dc;color:#a4552f}
@@ -1082,6 +1082,8 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
           <input id="acOwner" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Nouveau code owner" /></div>
         <div class="fg"><label>Nouveau code Réception</label>
           <input id="acReception" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Nouveau code réception" /></div>
+        <div class="fg"><label>Nouveau code Manager <span class="muted" style="text-transform:none;letter-spacing:0">(comme la réception)</span></label>
+          <input id="acManager" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Nouveau code manager" /></div>
         <div class="fg"><label>Nouveau code Gérant <span class="muted" style="text-transform:none;letter-spacing:0">(réception + crédits)</span></label>
           <input id="acGerant" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Nouveau code gérant" /></div>
         <div class="fg"><label>Nouveau code Suivi <span class="muted" style="text-transform:none;letter-spacing:0">(lecture seule)</span></label>
@@ -1433,6 +1435,7 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
             <button type="button" class="ac-chip on" data-acrole="all">Tous <i>0</i></button>
             <button type="button" class="ac-chip" data-acrole="owner">Direction <i>0</i></button>
             <button type="button" class="ac-chip" data-acrole="reception">Réception <i>0</i></button>
+            <button type="button" class="ac-chip" data-acrole="manager">Manager <i>0</i></button>
             <button type="button" class="ac-chip" data-acrole="gerant">Gérant <i>0</i></button>
             <button type="button" class="ac-chip" data-acrole="watcher">Suivi <i>0</i></button>
           </div>
@@ -1780,17 +1783,18 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
      screens: /admin = direction · /reception · /gerant · /watcher (lecture seule) */
   var PAGE = /gerant/i.test(location.pathname) ? 'gerant'
            : /watcher/i.test(location.pathname) ? 'watcher'
-           : /reception/i.test(location.pathname) ? 'reception' : 'owner';
+           : /reception/i.test(location.pathname) ? 'reception'
+           : /manager/i.test(location.pathname) ? 'manager' : 'owner';
   /* the installed app may open the direction address while the device is signed
      in as gérance or suivi (one shared login for the browser and the app): the
      signed-in role decides, so their screens — the Relevé included — work there */
   if(PAGE==='owner' && TOKEN && (ROLE==='gerant' || ROLE==='watcher')) PAGE=ROLE;
-  var IS_RECEPTION = PAGE === 'reception';
+  var IS_RECEPTION = PAGE === 'reception' || PAGE === 'manager';
   var READ_ONLY = PAGE === 'watcher';
-  var PAGE_FR = {owner:'Direction', reception:'Réception', gerant:'Gérance', watcher:'Suivi (lecture seule)'};
+  var PAGE_FR = {owner:'Direction', reception:'Réception', manager:'Manager', gerant:'Gérance', watcher:'Suivi (lecture seule)'};
   (function(){
     if(PAGE==='owner') return;
-    try{ document.body.classList.add('is-'+PAGE); }catch(e){}
+    try{ document.body.classList.add('is-'+PAGE); if(PAGE==='manager') document.body.classList.add('is-reception'); }catch(e){}   // manager = reception's screens
     var s=document.getElementById('loginSub'); if(s) s.textContent='Espace '+PAGE_FR[PAGE];
     var b=document.getElementById('brandRole'); if(b) b.textContent=PAGE_FR[PAGE];
     try{ document.title='Les Émirs — '+PAGE_FR[PAGE]; }catch(e){}
@@ -1799,6 +1803,7 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
   var TABS_BY_ROLE={
     owner:null,
     reception:['demandes','salle','messages','clients','attente','manquees','blacklist'],
+    manager:['demandes','salle','messages','clients','attente','manquees','blacklist'],
     gerant:['demandes','salle','messages','clients','attente','manquees','blacklist','ardoise'],
     watcher:['demandes','salle','clients','attente','manquees','blacklist','ardoise']
   };
@@ -2060,7 +2065,7 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
          ' data-dueamt="'+Number(r.client_due).toFixed(3)+'" title="Crédit impayé — voir le compte">'+
          '⚠ crédit impayé '+Number(r.client_due).toFixed(3)+' DT</button>';
     }
-    var BY={owner:'la direction', reception:'la réception', gerant:'la gérance', phone:'l’équipe'};
+    var BY={owner:'la direction', reception:'la réception', manager:'le manager', gerant:'la gérance', phone:'l’équipe'};
     if(BY[r.source]) t+='<span class="tag tag--own">ajoutée par '+BY[r.source]+'</span>';
     if(r.source==='walkin') t+='<span class="tag tag--walkin">sans réservation</span>';
     return t;
@@ -3685,7 +3690,7 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
 
   /* ================= ACTIVITÉ — what everyone did on the dashboards ================= */
   var AC_DAY=null, AC_UNTIL=null, AC_TODAY=null, AC_DATA=null, AC_ROLE='all', AC_SECTION='all';
-  var ROLE_FR={owner:'Direction', reception:'Réception', gerant:'Gérant', watcher:'Suivi'};
+  var ROLE_FR={owner:'Direction', reception:'Réception', manager:'Manager', gerant:'Gérant', watcher:'Suivi'};
   var AC_STATUS={accepted:'acceptée', declined:'refusée', cancelled:'annulée', no_show:'marquée no-show', arrived:'marquée arrivée', seated:'installée', pending:'remise en attente', expired:'expirée'};
   var SECTION_OF={reservations:'res','reservation-status':'res','reservation-update':'res','reservation-restore':'res','reservation-edit':'res',
     assign:'res', scan:'res', waitlist:'res', tables:'plan', blocks:'plan', debts:'credit', clients:'clients', blacklist:'clients',
@@ -3729,8 +3734,8 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
       case 'campaign': return 'Campagne envoyée'+(b.subject?' · « '+b.subject+' »':'');
       case 'content': return 'Contenu du site modifié';
       case 'settings': return 'Réglages modifiés'+(b.key?' ('+b.key+')':'');
-      case 'credentials': return "Codes d'accès modifiés · "+['owner_code','reception_code','gerant_code','watcher_code'].filter(function(k){ return b[k]; })
-          .map(function(k){ return {owner_code:'direction', reception_code:'réception', gerant_code:'gérant', watcher_code:'suivi'}[k]; }).join(', ');
+      case 'credentials': return "Codes d'accès modifiés · "+['owner_code','reception_code','manager_code','gerant_code','watcher_code'].filter(function(k){ return b[k]; })
+          .map(function(k){ return {owner_code:'direction', reception_code:'réception', manager_code:'manager', gerant_code:'gérant', watcher_code:'suivi'}[k]; }).join(', ');
       case 'test-notify': return "Test d'envoi"+(b.channel?' ('+b.channel+')':'');
       case 'push': return 'Alertes activées sur un appareil';
       case 'debts':
@@ -3941,6 +3946,7 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
         if(r.source==='walkin') extra.push('sans réservation');
         else if(r.source==='owner') extra.push('ajoutée par la direction');
         else if(r.source==='reception') extra.push('ajoutée par la réception');
+        else if(r.source==='manager') extra.push('ajoutée par le manager');
         else if(r.source==='gerant') extra.push('ajoutée par la gérance');
         else if(r.source==='phone') extra.push('ajoutée par l’équipe');
         if(r.mod_summary) extra.push(esc(r.mod_summary));
@@ -5183,7 +5189,7 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
   async function loadCodeStatus(){
     var el=document.getElementById('acStatus'); if(!el) return;
     var r=await api('credentials'); if(r.status!==200||!r.data.codes){ el.innerHTML=''; return; }
-    var c=r.data.codes, L=[['owner','Direction','/admin'],['reception','Réception','/reception'],['gerant','Gérant','/gerant'],['watcher','Suivi','/watcher']];
+    var c=r.data.codes, L=[['owner','Direction','/admin'],['reception','Réception','/reception'],['manager','Manager','/manager'],['gerant','Gérant','/gerant'],['watcher','Suivi','/watcher']];
     el.innerHTML='<div class="ac-status__t">État des codes</div>'+L.map(function(x){
       var ok=!!c[x[0]];
       return '<div class="ac-row"><span class="ac-dot'+(ok?' ok':'')+'"></span><b>'+x[1]+'</b><span class="muted">lesemirs.com'+x[2]+'</span>'+
@@ -5194,7 +5200,7 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
   (function(){
     var b=document.getElementById('acLogoutAll'); if(!b) return;
     b.addEventListener('click', async function(){
-      var a=await ask('Déconnecter tous les appareils', 'Réception, gérance, suivi et vos autres appareils devront ressaisir leur code. Vous restez connecté ici.', {yes:'Déconnecter', danger:true});
+      var a=await ask('Déconnecter tous les appareils', 'Réception, manager, gérance, suivi et vos autres appareils devront ressaisir leur code. Vous restez connecté ici.', {yes:'Déconnecter', danger:true});
       if(!a.ok) return;
       b.disabled=true;
       var res=await api('credentials',{method:'POST',body:{action:'logout_all'}});
@@ -5210,11 +5216,12 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
       var m=document.getElementById('acMsg');
       var owner=document.getElementById('acOwner').value.trim();
       var rec=document.getElementById('acReception').value.trim();
+      var man=document.getElementById('acManager').value.trim();
       var ger=document.getElementById('acGerant').value.trim();
       var wat=document.getElementById('acWatcher').value.trim();
-      if(!owner && !rec && !ger && !wat){ m.style.color='#a4552f'; m.textContent='Renseignez au moins un code.'; return; }
+      if(!owner && !rec && !man && !ger && !wat){ m.style.color='#a4552f'; m.textContent='Renseignez au moins un code.'; return; }
       btn.disabled=true; m.style.color='var(--mute)'; m.textContent='Enregistrement…';
-      var body={}; if(owner) body.owner_code=owner; if(rec) body.reception_code=rec;
+      var body={}; if(owner) body.owner_code=owner; if(rec) body.reception_code=rec; if(man) body.manager_code=man;
       if(ger) body.gerant_code=ger; if(wat) body.watcher_code=wat;
       var res=await api('credentials',{method:'POST',body:body});
       btn.disabled=false;
@@ -5222,7 +5229,7 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
         if(res.data.token){ TOKEN=res.data.token; try{ localStorage.setItem('emirs_admin_token',TOKEN); }catch(e){} }
         m.style.color='var(--green)'; m.textContent='✓ Codes mis à jour. Le nouveau code est actif immédiatement — les appareils connectés avec l\u2019ancien sont déconnectés.';
         safe(loadCodeStatus,'acces');
-        document.getElementById('acOwner').value=''; document.getElementById('acReception').value='';
+        document.getElementById('acOwner').value=''; document.getElementById('acReception').value=''; document.getElementById('acManager').value='';
         document.getElementById('acGerant').value=''; document.getElementById('acWatcher').value='';
       } else { m.style.color='#a4552f'; m.textContent='✗ '+((res.data&&res.data.error)||'Erreur.'); }
     });

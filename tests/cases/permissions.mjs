@@ -12,7 +12,7 @@ const refused = (s) => s === 401 || s === 403;
 
 /* crédit: owner-only actions */
 for (const action of ["delete_op", "delete_account", "set_opening", "edit_op", "edit_account", "set_photo"]) {
-  for (const role of ["gerant", "watcher", "reception"])
+  for (const role of ["gerant", "watcher", "reception", "manager"])
     assert.ok(refused(await call("debts", role, "POST", { action, id: 1, account_id: 1 })), `${role} must not ${action}`);
 }
 /* the suivi account reads, never writes */
@@ -21,9 +21,13 @@ assert.ok(refused(await call("debts", "watcher", "POST", { action: "add_payment"
 assert.ok(refused(await call("reservation-status", "watcher", "POST", { id: 1, status: "declined" })), "watcher cannot refuse");
 assert.ok(refused(await call("waitlist", "watcher", "POST", { action: "close", id: 1 })), "watcher cannot close waitlist");
 /* site content (menu, prices, winter mode) is the direction's */
-for (const role of ["gerant", "watcher", "reception"])
+for (const role of ["gerant", "watcher", "reception", "manager"])
   assert.ok(refused(await call("content", role, "POST", { content: {} })), `${role} must not edit the site`);
 assert.ok(!refused(await call("content", "owner", "POST", { content: { winter: true } })), "owner edits the site");
+/* the manager = a second reception: reads the service, never the direction's settings */
+assert.ok(!refused(await call("waitlist", "manager", "GET")), "manager reads the service");
+assert.ok(refused(await call("credentials", "manager", "GET")), "manager cannot see access codes");
+assert.ok(refused(await call("debts", "manager", "GET")), "manager has no Crédit, like reception");
 /* no token, no staff data */
 assert.ok(refused(await call("waitlist", null, "GET")), "waitlist is staff-only");
 assert.ok(refused(await call("debts", null, "GET")), "crédit is staff-only");

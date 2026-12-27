@@ -52,6 +52,12 @@
   Content-Security-Policy: default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'
   Referrer-Policy: no-referrer
 
+/manager
+  Cache-Control: no-cache, must-revalidate
+  X-Frame-Options: DENY
+  Content-Security-Policy: default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'
+  Referrer-Policy: no-referrer
+
 # The guest's pass and change link carry a token in the URL — keep it out of
 # the Referer header sent to anywhere else.
 /pass
