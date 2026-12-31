@@ -608,14 +608,34 @@ body.is-gerant .op__acts:not(:has(.op__thumb)), body.is-readonly .op__acts:not(:
 .plan__canvas{position:absolute;inset:0;transform-origin:50% 50%;will-change:transform}
 .plan.panning{cursor:grabbing}
 /* plan controls now sit UNDER the plan, not floating over the tables */
+.tres-modal{max-width:680px;padding:4px 0 calc(10px + env(safe-area-inset-bottom))}
+#tresModal .jr{border:0;box-shadow:none;margin:0;border-radius:0;background:transparent}
 .tres{width:100%;border-collapse:collapse;font-size:15px}
-.tres th{text-align:left;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--stone-soft,#8b8271);font-weight:600;padding:10px 12px;border-bottom:1px solid var(--line)}
-.tres td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+.tres th{text-align:left;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);font-weight:600;padding:8px 16px;border-bottom:1px solid var(--line-2,#ece6da);background:#fff;position:sticky;top:0}
+.tres td{padding:12px 16px;border-bottom:1px solid var(--line-2,#ece6da);vertical-align:top}
 .tres tr:last-child td{border-bottom:0}
-.tres td:first-child,.tres td:nth-child(2),.tres td:nth-child(4){font-weight:700;white-space:nowrap}
-.tres td:nth-child(3){font-weight:700}
+.tres td{font-weight:700}
+.tres td.tres__t,.tres td.tres__h,.tres td.tres__p{white-space:nowrap;font-variant-numeric:tabular-nums}
 .tres__occ{color:#8a6d1f;font-weight:700}
-.tres tr[data-t]{cursor:pointer}
+.tres tbody tr{cursor:pointer;transition:background .15s}
+.tres tbody tr:hover,.tres tbody tr:active{background:#faf6ee}
+.tres__pl{display:none}
+.tres__empty{padding:28px 16px;text-align:center;color:var(--mute)}
+/* phone: each table becomes one line - number | name + occasion | time + pax */
+@media(max-width:560px){
+  .tres thead{display:none}
+  .tres,.tres tbody{display:block}
+  .tres tbody tr{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:'t n h' 't o p';column-gap:12px;row-gap:3px;padding:11px 16px;border-bottom:1px solid var(--line-2,#ece6da)}
+  .tres tbody tr:last-child{border-bottom:0}
+  .tres td{display:block;padding:0;border:0;min-width:0}
+  .tres td.tres__t{grid-area:t;align-self:center;min-width:42px;height:42px;padding:0 8px;border-radius:12px;background:var(--marine);color:#fff;font-size:15px;display:flex;align-items:center;justify-content:center}
+  .tres td.tres__n{grid-area:n;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tres td.tres__o{grid-area:o;font-size:13px;font-weight:600}
+  .tres td.tres__o .muted{display:none}
+  .tres__pl{display:inline}
+  .tres td.tres__h{grid-area:h;text-align:right;font-size:15px}
+  .tres td.tres__p{grid-area:p;text-align:right;font-size:12.5px;color:var(--mute);font-weight:600}
+}
 .plan__ctrls{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;flex-wrap:wrap}
 .plan__zoombar{display:flex;gap:6px}
 .plan__ctrls button{height:40px;min-width:44px;padding:0 12px;border-radius:10px;border:1px solid var(--line);
@@ -1024,6 +1044,9 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
         <select id="planZone"><option value="verriere">Terrasse verrière</option><option value="terrace">Terrasse en plein air</option><option value="inside">Salle intérieure</option></select>
         <button type="button" class="btn btn--sm btn--winter owner-only" id="winterBtn" aria-pressed="true">❄ Mode hiver</button>
         <input type="date" id="planDate" />
+        <button type="button" class="btn btn--sm btn--svg btn--st" id="tresOpen">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"/><path d="M4 6h.01M4 12h.01M4 18h.01"/></svg>
+          Tables réservées<span id="tresBtnN"></span></button>
         <button class="btn btn--sm" id="tblAdd">+ Ajouter une table</button>
         <button class="btn btn--sm btn--ghost" id="mergeMode">Joindre des tables</button>
         <button class="btn btn--sm btn--ghost hide" id="planSave">Enregistrer les positions</button>
@@ -1046,8 +1069,16 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
         <span><i class="dot dot--held"></i>Bloquée</span>
         <span><i class="dot dot--off"></i>Hors service</span>
       </div>
-      <div class="section-h" style="margin-top:22px"><h2>Tables réservées</h2><span class="muted" id="tresCount"></span></div>
-      <div class="panel" id="tresList"><div class="empty">Aucune table réservée ce jour-là.</div></div>
+      <div class="modal" id="tresModal"><div class="modal__box tres-modal">
+        <div class="jr">
+          <div class="jr__head">
+            <div class="jr__title"><div class="jr__cap">Tables réservées<span id="tresCount"></span></div><div class="jr__day" id="tresDay">Aujourd'hui</div></div>
+            <button type="button" class="st-close" id="tresClose" aria-label="Fermer">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+          </div>
+          <div id="tresList"><div class="tres__empty">Aucune table réservée ce jour-là.</div></div>
+        </div>
+      </div></div>
       <div class="section-h" style="margin-top:22px"><h2>En attente d'une table</h2><span class="muted" id="waitCount"></span></div>
       <div class="panel" id="waitList"><div class="empty">Personne n'attend.</div></div>
       <div class="section-h" style="margin-top:22px"><h2>Historique des tables</h2>
@@ -4405,25 +4436,37 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
     var box=document.getElementById('tresList'); if(!box) return;
     var rows=TABLES.filter(function(t){ return BUSY[t.id]; })
       .sort(function(a,b){ return String(a.code).localeCompare(String(b.code),'fr',{numeric:true}); });
-    document.getElementById('tresCount').textContent=rows.length ? rows.length+' table'+(rows.length>1?'s':'') : '';
-    if(!rows.length){ box.innerHTML='<div class="empty">Aucune table réservée ce jour-là.</div>'; return; }
+    var n=rows.length;
+    document.getElementById('tresCount').textContent=n ? ' · '+n : '';
+    document.getElementById('tresBtnN').textContent=n ? ' ('+n+')' : '';
+    var d=document.getElementById('planDate').value || todayStr();
+    var dd=new Date(d+'T12:00:00');
+    document.getElementById('tresDay').textContent = d===todayStr() ? "Aujourd'hui" :
+      dd.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});
+    if(!n){ box.innerHTML='<div class="tres__empty">Aucune table réservée ce jour-là.</div>'; return; }
     box.innerHTML='<table class="tres"><thead><tr><th>Table</th><th>Heure</th><th>Nom</th><th>Pax</th><th>Occasion</th></tr></thead><tbody>'+
       rows.map(function(t){ var b=BUSY[t.id];
         var code=esc(t.code)+((t.merged_with&&t.merged_with.length)?' +'+esc(t.merged_with.join('+')):'');
-        return '<tr data-t="'+t.id+'"><td>'+code+'</td><td>'+(b.time?ftime(b.time):'')+'</td><td>'+(b.walkin?'Sans réservation':esc(b.name||''))+'</td><td>'+(b.party||'')+'</td>'+
-          '<td>'+(b.note?'<span class="tres__occ">'+esc(b.note)+'</span>':'<span class="muted">—</span>')+'</td></tr>';
+        return '<tr data-t="'+t.id+'"><td class="tres__t">'+code+'</td>'+
+          '<td class="tres__h">'+(b.time?ftime(b.time):'')+'</td>'+
+          '<td class="tres__n">'+(b.walkin?'Sans réservation':esc(b.name||''))+'</td>'+
+          '<td class="tres__p">'+(b.party? b.party+'<span class="tres__pl"> pax</span>' :'')+'</td>'+
+          '<td class="tres__o">'+(b.note?'<span class="tres__occ">'+esc(b.note)+'</span>':'<span class="muted">—</span>')+'</td></tr>';
       }).join('')+'</tbody></table>';
   }
   (function(){
-    var box=document.getElementById('tresList'); if(!box) return;
-    box.addEventListener('click', function(e){
+    var m=document.getElementById('tresModal'); if(!m) return;
+    document.getElementById('tresOpen').addEventListener('click', function(){ renderTres(); show('tresModal', true); });
+    document.getElementById('tresClose').addEventListener('click', function(){ show('tresModal', false); });
+    m.addEventListener('click', function(e){ if(e.target===m) show('tresModal', false); });
+    document.getElementById('tresList').addEventListener('click', function(e){
       var tr=e.target.closest('tr[data-t]'); if(!tr) return;
       var id=+tr.getAttribute('data-t'), t=TABLES.find(function(x){ return x.id===id; }); if(!t) return;
+      show('tresModal', false);
       var z=document.getElementById('planZone');
       if(!inZone(t, z.value)){ for(var i=0;i<z.options.length;i++){ if(inZone(t, z.options[i].value)){ z.value=z.options[i].value; break; } } }
       planFocus={id:id, until:Date.now()+8000};
       renderPlan();
-      document.getElementById('plan').scrollIntoView({block:'start',behavior:'smooth'});
     });
   })();
   /* the lock + zoom controls live UNDER the plan (static), wired once */
