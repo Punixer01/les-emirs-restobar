@@ -51,5 +51,6 @@ r = await call({ id: 1, action: "back" });
 assert.equal(r.status, 200, JSON.stringify(r.data));
 const back2 = LOG.slice(n).find((l) => /status = 'accepted', arrived_at = null/.test(String(l.q).replace(/\s+/g, " ")));
 assert.ok(back2 && back2.args[0] === 1, "plan: the guest on the table goes back to the reservations");
+assert.ok(!/table_id = null/.test(String(back2.q)), "plan: going back keeps the table");
 answerWith(null);
 console.log("OK taken table: named · replace -> sans table · swap trades tables · swap refused if old table busy · back -> not arrived");

@@ -608,6 +608,8 @@ body.is-gerant .op__acts:not(:has(.op__thumb)), body.is-readonly .op__acts:not(:
 .plan__canvas{position:absolute;inset:0;transform-origin:50% 50%;will-change:transform}
 .plan.panning{cursor:grabbing}
 /* plan controls now sit UNDER the plan, not floating over the tables */
+#tresModal .jr__head{flex-wrap:nowrap}
+#tresPrint{flex:0 0 auto}
 .tres-modal{max-width:680px;padding:4px 0 calc(10px + env(safe-area-inset-bottom))}
 #tresModal .jr{border:0;box-shadow:none;margin:0;border-radius:0;background:transparent}
 .tres{width:100%;border-collapse:collapse;font-size:15px}
@@ -634,7 +636,7 @@ body.is-gerant .op__acts:not(:has(.op__thumb)), body.is-readonly .op__acts:not(:
   .tres td.tres__o .muted{display:none}
   .tres__pl{display:inline}
   .tres td.tres__h{grid-area:h;text-align:right;font-size:15px}
-  .tres td.tres__p{grid-area:p;text-align:right;font-size:12.5px;color:var(--mute);font-weight:600}
+  .tres td.tres__p{grid-area:p;text-align:right;font-size:14px;color:var(--ink,#17150f);font-weight:800}
 }
 .plan__ctrls{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;flex-wrap:wrap}
 .plan__zoombar{display:flex;gap:6px}
@@ -1073,6 +1075,9 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
         <div class="jr">
           <div class="jr__head">
             <div class="jr__title"><div class="jr__cap">Tables réservées<span id="tresCount"></span></div><div class="jr__day" id="tresDay">Aujourd'hui</div></div>
+            <button type="button" class="btn btn--sm btn--ghost btn--svg" id="tresPrint">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/></svg>
+              Imprimer</button>
             <button type="button" class="st-close" id="tresClose" aria-label="Fermer">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
           </div>
@@ -4458,6 +4463,33 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
     var m=document.getElementById('tresModal'); if(!m) return;
     document.getElementById('tresOpen').addEventListener('click', function(){ renderTres(); show('tresModal', true); });
     document.getElementById('tresClose').addEventListener('click', function(){ show('tresModal', false); });
+    /* Imprimer: a clean A4 sheet in a hidden frame — Table · Heure · Nom · Pax · Occasion */
+    document.getElementById('tresPrint').addEventListener('click', function(){
+      var rows=TABLES.filter(function(t){ return BUSY[t.id]; })
+        .sort(function(a,b){ return String(a.code).localeCompare(String(b.code),'fr',{numeric:true}); });
+      if(!rows.length){ toast('Aucune table réservée à imprimer.'); return; }
+      var d=document.getElementById('planDate').value || todayStr();
+      var day=new Date(d+'T12:00:00').toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+      var pax=rows.reduce(function(n,t){ return n+(+BUSY[t.id].party||0); },0);
+      var html='<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Tables réservées</title><style>'+
+        '@page{size:A4;margin:14mm}body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:0}'+
+        'h1{font-size:20px;margin:0 0 2px}p{margin:0 0 14px;color:#555;font-size:13px}'+
+        'table{width:100%;border-collapse:collapse;font-size:13px}th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.06em;border-bottom:2px solid #111;padding:6px 8px}'+
+        'td{border-bottom:1px solid #ccc;padding:7px 8px;vertical-align:top}td.b{font-weight:700;white-space:nowrap}tr{page-break-inside:avoid}'+
+        '</style></head><body><h1>Les Émirs — Tables réservées</h1><p>'+esc(day)+' · '+rows.length+' table'+(rows.length>1?'s':'')+' · '+pax+' pax</p>'+
+        '<table><thead><tr><th>Table</th><th>Heure</th><th>Nom</th><th>Pax</th><th>Occasion</th></tr></thead><tbody>'+
+        rows.map(function(t){ var b=BUSY[t.id];
+          var code=esc(t.code)+((t.merged_with&&t.merged_with.length)?' +'+esc(t.merged_with.join('+')):'');
+          return '<tr><td class="b">'+code+'</td><td class="b">'+(b.time?ftime(b.time):'')+'</td><td class="b">'+(b.walkin?'Sans réservation':esc(b.name||''))+'</td>'+
+            '<td class="b">'+(b.party||'')+'</td><td>'+esc(b.note||'')+'</td></tr>';
+        }).join('')+'</tbody></table></body></html>';
+      var old=document.getElementById('tresFrame'); if(old) old.remove();
+      var f=document.createElement('iframe'); f.id='tresFrame';
+      f.setAttribute('aria-hidden','true'); f.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
+      document.body.appendChild(f);
+      var w=f.contentWindow; w.document.open(); w.document.write(html); w.document.close();
+      setTimeout(function(){ try{ w.focus(); w.print(); }catch(e){ toast('Impression impossible sur cet appareil.'); } }, 250);
+    });
     m.addEventListener('click', function(e){ if(e.target===m) show('tresModal', false); });
     document.getElementById('tresList').addEventListener('click', function(e){
       var tr=e.target.closest('tr[data-t]'); if(!tr) return;

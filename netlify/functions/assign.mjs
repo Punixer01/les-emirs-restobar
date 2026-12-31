@@ -37,13 +37,17 @@ async function logTableEvent(tableId, resId, kind, byRole, reason, guest) {
 
 /* the guest goes back to the reservations list: accepted, not arrived, no table.
    The arrival count is undone so a later "Arrivé" does not count twice. */
-async function sendBack(id) {
+async function sendBack(id, keepTable) {
   const h = (await sql`select client_id, arrived_at from reservations where id = ${id}`)[0] || {};
   if (h.client_id && h.arrived_at)
     await sql`update clients set on_time = max(0, on_time - 1),
               bookings_completed = max(0, bookings_completed - 1) where id = ${h.client_id}`;
-  await sql`update reservations set table_id = null, status = 'accepted', arrived_at = null, seated_at = null,
-            late_minutes = null, waiting = 0, updated_at = datetime('now') where id = ${id}`;
+  if (keepTable)   // plan: back to « pas encore arrivé », the table stays booked for them
+    await sql`update reservations set status = 'accepted', arrived_at = null, seated_at = null,
+              late_minutes = null, waiting = 0, updated_at = datetime('now') where id = ${id}`;
+  else
+    await sql`update reservations set table_id = null, status = 'accepted', arrived_at = null, seated_at = null,
+              late_minutes = null, waiting = 0, updated_at = datetime('now') where id = ${id}`;
 }
 
 export default async (req) => {
@@ -173,10 +177,9 @@ export default async (req) => {
 
   /* plan de salle: « Retour aux réservations » for the guest on a table */
   if (action === "back") {
-    await sendBack(id);
-    await logTableEvent(r.table_id, id, "free", me.role, "retour aux réservations", r.name);
+    await sendBack(id, true);          // the table stays theirs — only the arrival is undone
     const rows = await sql`select * from reservations where id = ${id}`;
-    return json({ ok: true, reservation: rows[0], freed_table: r.table_id });
+    return json({ ok: true, reservation: rows[0] });
   }
 
   if (action === "wait") {
