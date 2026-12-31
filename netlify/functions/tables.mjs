@@ -54,7 +54,7 @@ export default async (req) => {
     let busy = {};
     if (date) {
       const held = await sql`
-        select id, table_id, name, phone, res_time, party_size, status, waiting, source
+        select id, table_id, name, phone, res_time, party_size, status, waiting, source, note
         from reservations
         where res_date = ${date}
           and table_id is not null
@@ -64,7 +64,7 @@ export default async (req) => {
         if (ref !== null && Math.abs(mins(r.res_time) - ref) >= WINDOW_MIN) continue;
         busy[r.table_id] = {
           reservation_id: r.id, name: r.name, phone: r.phone,
-          time: r.res_time, party: r.party_size, status: r.status,
+          time: r.res_time, party: r.party_size, status: r.status, note: r.note || "",
           walkin: r.source === "walkin",        // sans réservation gets its own colour on the plan
         };
       }
