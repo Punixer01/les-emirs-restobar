@@ -4497,6 +4497,8 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
       var tr=e.target.closest('tr[data-t]'); if(!tr) return;
       var id=+tr.getAttribute('data-t'), t=TABLES.find(function(x){ return x.id===id; }); if(!t) return;
       show('tresModal', false);
+      /* the table number → straight to that client in Réservations (like « Retour », nothing changes) */
+      if(e.target.closest('td.tres__t') && BUSY[id] && BUSY[id].reservation_id){ goResList(BUSY[id].reservation_id, '@with_table'); return; }
       var z=document.getElementById('planZone');
       if(!inZone(t, z.value)){ for(var i=0;i<z.options.length;i++){ if(inZone(t, z.options[i].value)){ z.value=z.options[i].value; break; } } }
       planFocus={id:id, until:Date.now()+8000};
@@ -4724,6 +4726,15 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
      from the toast, which puts the booking back on the same table (the server
      refuses if someone else has taken it meanwhile). */
   var freeingTbl=false;
+  /* open Réservations on the plan's date, outline + scroll to that client's card */
+  function goResList(rid, filter){
+    resFocus={id:rid, until:Date.now()+8000};
+    var fd=document.getElementById('fDate'); fd.value=document.getElementById('planDate').value||todayStr();
+    fd.dispatchEvent(new Event('change',{bubbles:true}));      // keeps the written-out date label in step
+    _lastTabAt=0; activateTab(document.querySelector('.tab[data-tab="demandes"]'));
+    CUR_FILTER=filter; markActiveKpi();
+    loadTables(); loadReservations(); loadStats();
+  }
   async function freeFromPlan(t){
     if(READ_ONLY) return;
     var occ=BUSY[t.id];
@@ -4742,12 +4753,7 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
       var rb=await api('assign',{method:'POST',body:{id:occ.reservation_id, action:'back'}});
       if(rb.status!==200 || !rb.data.ok){ toast((rb.data&&rb.data.error)||'Impossible.'); return; }
       toast((occ.name||'Le client')+' est revenu dans les réservations.');
-      resFocus={id:occ.reservation_id, until:Date.now()+8000};
-      var fd=document.getElementById('fDate'); fd.value=document.getElementById('planDate').value||todayStr();
-      fd.dispatchEvent(new Event('change',{bubbles:true}));      // keeps the written-out date label in step
-      _lastTabAt=0; activateTab(document.querySelector('.tab[data-tab="demandes"]'));
-      CUR_FILTER='@accepted'; markActiveKpi();
-      loadTables(); loadReservations(); loadStats();
+      goResList(occ.reservation_id, '@accepted');
       return;
     }
     freeingTbl=true;
