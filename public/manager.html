@@ -619,6 +619,7 @@ body.is-gerant .op__acts:not(:has(.op__thumb)), body.is-readonly .op__acts:not(:
 .tres td{font-weight:700}
 .tres td.tres__t,.tres td.tres__h,.tres td.tres__p{white-space:nowrap;font-variant-numeric:tabular-nums}
 .tres__occ{color:#8a6d1f;font-weight:700}
+.tres td.tres__h{color:#8b8271;font-weight:600}
 .tres tbody tr{cursor:pointer;transition:background .15s}
 .tres tbody tr:hover,.tres tbody tr:active{background:#faf6ee}
 .tres__pl{display:none}
@@ -627,16 +628,16 @@ body.is-gerant .op__acts:not(:has(.op__thumb)), body.is-readonly .op__acts:not(:
 @media(max-width:560px){
   .tres thead{display:none}
   .tres,.tres tbody{display:block}
-  .tres tbody tr{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:'t n h' 't o p';column-gap:12px;row-gap:3px;padding:11px 16px;border-bottom:1px solid var(--line-2,#ece6da)}
+  .tres tbody tr{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:'t n h' 't o p';column-gap:14px;row-gap:4px;padding:14px 16px;border-bottom:1px solid var(--line-2,#ece6da)}
   .tres tbody tr:last-child{border-bottom:0}
   .tres td{display:block;padding:0;border:0;min-width:0}
-  .tres td.tres__t{grid-area:t;align-self:center;min-width:42px;height:42px;padding:0 8px;border-radius:12px;background:var(--marine);color:#fff;font-size:15px;display:flex;align-items:center;justify-content:center}
-  .tres td.tres__n{grid-area:n;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .tres td.tres__o{grid-area:o;font-size:13px;font-weight:600}
+  .tres td.tres__t{grid-area:t;align-self:center;min-width:48px;height:48px;padding:0 8px;border-radius:12px;background:var(--marine);color:#fff;font-size:18px;display:flex;align-items:center;justify-content:center}
+  .tres td.tres__n{grid-area:n;font-size:17px;color:var(--ink,#17150f);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tres td.tres__o{grid-area:o;font-size:14.5px;font-weight:700}
   .tres td.tres__o .muted{display:none}
   .tres__pl{display:inline}
-  .tres td.tres__h{grid-area:h;text-align:right;font-size:15px}
-  .tres td.tres__p{grid-area:p;text-align:right;font-size:14px;color:var(--ink,#17150f);font-weight:800}
+  .tres td.tres__h{grid-area:h;text-align:right;font-size:15px;color:#8b8271;font-weight:600}
+  .tres td.tres__p{grid-area:p;text-align:right;font-size:16px;color:var(--ink,#17150f);font-weight:800}
 }
 .plan__ctrls{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;flex-wrap:wrap}
 .plan__zoombar{display:flex;gap:6px}
@@ -1048,7 +1049,7 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
         <input type="date" id="planDate" />
         <button type="button" class="btn btn--sm btn--svg btn--st" id="tresOpen">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"/><path d="M4 6h.01M4 12h.01M4 18h.01"/></svg>
-          Tables réservées<span id="tresBtnN"></span></button>
+          Tableau de réservation<span id="tresBtnN"></span></button>
         <button class="btn btn--sm" id="tblAdd">+ Ajouter une table</button>
         <button class="btn btn--sm btn--ghost" id="mergeMode">Joindre des tables</button>
         <button class="btn btn--sm btn--ghost hide" id="planSave">Enregistrer les positions</button>
@@ -1074,7 +1075,7 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
       <div class="modal" id="tresModal"><div class="modal__box tres-modal">
         <div class="jr">
           <div class="jr__head">
-            <div class="jr__title"><div class="jr__cap">Tables réservées<span id="tresCount"></span></div><div class="jr__day" id="tresDay">Aujourd'hui</div></div>
+            <div class="jr__title"><div class="jr__cap">Tableau de réservation<span id="tresCount"></span></div><div class="jr__day" id="tresDay">Aujourd'hui</div></div>
             <button type="button" class="btn btn--sm btn--ghost btn--svg" id="tresPrint">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/></svg>
               Imprimer</button>
@@ -4471,16 +4472,16 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
       var d=document.getElementById('planDate').value || todayStr();
       var day=new Date(d+'T12:00:00').toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
       var pax=rows.reduce(function(n,t){ return n+(+BUSY[t.id].party||0); },0);
-      var html='<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Tables réservées</title><style>'+
+      var html='<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Tableau de réservation</title><style>'+
         '@page{size:A4;margin:14mm}body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:0}'+
         'h1{font-size:20px;margin:0 0 2px}p{margin:0 0 14px;color:#555;font-size:13px}'+
         'table{width:100%;border-collapse:collapse;font-size:13px}th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.06em;border-bottom:2px solid #111;padding:6px 8px}'+
         'td{border-bottom:1px solid #ccc;padding:7px 8px;vertical-align:top}td.b{font-weight:700;white-space:nowrap}tr{page-break-inside:avoid}'+
-        '</style></head><body><h1>Les Émirs — Tables réservées</h1><p>'+esc(day)+' · '+rows.length+' table'+(rows.length>1?'s':'')+' · '+pax+' pax</p>'+
+        '</style></head><body><h1>Les Émirs — Tableau de réservation</h1><p>'+esc(day)+' · '+rows.length+' table'+(rows.length>1?'s':'')+' · '+pax+' pax</p>'+
         '<table><thead><tr><th>Table</th><th>Heure</th><th>Nom</th><th>Pax</th><th>Occasion</th></tr></thead><tbody>'+
         rows.map(function(t){ var b=BUSY[t.id];
           var code=esc(t.code)+((t.merged_with&&t.merged_with.length)?' +'+esc(t.merged_with.join('+')):'');
-          return '<tr><td class="b">'+code+'</td><td class="b">'+(b.time?ftime(b.time):'')+'</td><td class="b">'+(b.walkin?'Sans réservation':esc(b.name||''))+'</td>'+
+          return '<tr><td class="b">'+code+'</td><td style="color:#777;white-space:nowrap">'+(b.time?ftime(b.time):'')+'</td><td class="b">'+(b.walkin?'Sans réservation':esc(b.name||''))+'</td>'+
             '<td class="b">'+(b.party||'')+'</td><td>'+esc(b.note||'')+'</td></tr>';
         }).join('')+'</tbody></table></body></html>';
       var old=document.getElementById('tresFrame'); if(old) old.remove();
@@ -4499,6 +4500,7 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
       if(!inZone(t, z.value)){ for(var i=0;i<z.options.length;i++){ if(inZone(t, z.options[i].value)){ z.value=z.options[i].value; break; } } }
       planFocus={id:id, until:Date.now()+8000};
       renderPlan();
+      freeFromPlan(t);                    // same choices as tapping the table on the plan
     });
   })();
   /* the lock + zoom controls live UNDER the plan (static), wired once */
