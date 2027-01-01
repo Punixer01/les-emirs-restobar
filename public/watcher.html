@@ -732,6 +732,8 @@ body.is-gerant .op__acts:not(:has(.op__thumb)), body.is-readonly .op__acts:not(:
 .tag--wait{background:#fff4d6;color:#8a6d1f;border:1px solid #ecd9a4}
 .tag--own{background:#eee9dd;color:#726a5c}
 .tag--arr{background:#eaf3ef;color:#1f473f;border:1px solid #b7d6c8}
+.tag--closed{background:#efece4;color:#5d5648;border:1px solid #d8d1c1}
+.row__got{font-size:12.5px;color:#8b8271;margin-top:4px}
 .tag--mod{background:#fdf1ea;color:#a4552f;border:1px solid #e8cbbb;font-weight:600}
 .tag--paid{background:#e6f2ea;color:#1f6b3a;border:1px solid #bfdcc8;font-weight:600}
 .tag--due{background:#fbf3e2;color:#8a6d1f;border:1px solid #ecdfbf;font-weight:600}
@@ -2093,7 +2095,8 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
   function tags(r){
     var t='';
     if(r.table_code) t+='<span class="tag tag--table">'+tableLabel(r)+'</span>';
-    if(r.arrived_at) t+='<span class="tag tag--arr">arrivé</span>';            /* stays visible while Accepté (#2) */
+    if(r.arrived_at) t+='<span class="tag tag--arr">arrivé</span>';
+    if(r.closed_at) t+='<span class="tag tag--closed">clôturée à '+esc(tnTs(r.closed_at).slice(11,16))+'</span>';   /* the guest has left */            /* stays visible while Accepté (#2) */
     if(r.arrival_undos>0) t+='<span class="tag tag--corr" title="Arrivée corrigée '+r.arrival_undos+' fois (clic par erreur)">↩ '+r.arrival_undos+' correction'+(r.arrival_undos>1?'s':'')+'</span>';
     if(r.modified&&r.status==='pending') t+='<span class="tag tag--mod">modifiée · à revoir</span>';  /* pending only: the "à revoir" action cue; accepted cards rely on the detail line below (no duplicate) */
     if((r.status==='cancelled'||r.status==='declined')&&r.mod_summary) t+='<span class="tag tag--cancel">'+esc(r.mod_summary)+'</span>';  /* who cancelled / refused, as a badge */
@@ -2334,6 +2337,7 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
               r.email?'<span class="brk">'+esc(r.email)+'</span>':'',
               '<span class="nowrap">réf '+esc(r.reference)+'</span>'
             ].filter(Boolean).join(' · ')+history(r)+'</div>'+
+          (r.created_at?'<div class="row__got">'+(r.source==='web'?'Réservée par le client le ':'Ajoutée le ')+fdate(tnTs(r.created_at).slice(0,10))+' à '+tnTs(r.created_at).slice(11,16)+'</div>':'')+
           occasion(r)+
           (r.mod_summary&&r.status!=='cancelled'&&r.status!=='declined'?'<div class="row__mod">'+esc(r.mod_summary)+'</div>':'')+
         '</div>'+
@@ -2391,7 +2395,8 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
     el.querySelectorAll('[data-free]').forEach(function(b){ b.addEventListener('click', async function(){
       var id=+b.getAttribute('data-free');
       var r=list.find(function(x){ return x.id===id; });
-      var a=await ask('Libérer la table '+(r&&r.table_code||'')+' ?', 'Ce client passera dans « Sans table ».', {big:r?r.name:'', pers:r&&r.party_size, yes:'Confirmer', no:'Annuler', danger:true});
+      var here=r&&(r.arrived_at||r.status==='seated'||r.source==='walkin');
+      var a=await ask('Libérer la table '+(r&&r.table_code||'')+' ?', here ? 'Le client est parti : la réservation sera clôturée.' : 'Ce client passera dans « Sans table ».', {big:r?r.name:'', pers:r&&r.party_size, yes:'Confirmer', no:'Annuler', danger:true});
       if(!a.ok) return;
       var before=r?snap(r):null;
       b.disabled=true;
@@ -2404,7 +2409,8 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
       var tid=+b.getAttribute('data-freetbl'), rid=+b.getAttribute('data-fres'), code=b.getAttribute('data-fcode')||'';
       var r=list.find(function(x){ return x.id===rid; });
       var multi=r && r.merged_pairs;   /* booking holds more than one table */
-      var a=await ask('Libérer la table '+code+' ?', multi ? 'Ce client garde ses autres tables.' : 'Ce client passera dans « Sans table ».', {big:r?r.name:'', pers:r&&r.party_size, yes:'Confirmer', no:'Annuler', danger:true});
+      var here=r&&(r.arrived_at||r.status==='seated'||r.source==='walkin');
+      var a=await ask('Libérer la table '+code+' ?', multi ? 'Ce client garde ses autres tables.' : here ? 'Le client est parti : la réservation sera clôturée.' : 'Ce client passera dans « Sans table ».', {big:r?r.name:'', pers:r&&r.party_size, yes:'Confirmer', no:'Annuler', danger:true});
       if(!a.ok) return;
       busy(b,true);
       await api('assign',{method:'POST',body:{id:rid,action:'free_table',free_table_id:tid,reason:'départ'}});
@@ -2514,9 +2520,9 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
       lab.textContent = name + ' ' + d.getDate() + ' ' + MON[d.getMonth()];
       marks(diff);
     }
-    function set(v){ inp.value = v; label(); loadReservations(); }
+    function set(v){ inp.value = v; label(); loadReservations(); loadStats(); }
 
-    inp.addEventListener('change', function(){ label(); loadReservations(); });
+    inp.addEventListener('change', function(){ label(); loadReservations(); loadStats(); });
     document.querySelectorAll('[data-day]').forEach(function(b){
       b.addEventListener('click', function(){
         var base = inp.value ? new Date(inp.value+'T00:00:00') : bizNow();
@@ -2549,7 +2555,10 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
   /* the refresh loop asks only for today's KPIs; the heavy Analytics numbers
      (full=1) are fetched when that tab is opened — see stats.mjs */
   async function loadStats(full){
-    var res=await api('stats'+(full===true?'?full=1':'')); if(res.status!==200)return;
+    var fd=document.getElementById('fDate'), q=[];
+    if(full===true) q.push('full=1');
+    if(fd && fd.value) q.push('date='+fd.value);          /* the boxes show the day picked in Réservations */
+    var res=await api('stats'+(q.length?'?'+q.join('&'):'')); if(res.status!==200)return;
     LAST_STATS=Object.assign(LAST_STATS||{}, res.data); renderKpis(res.data);
     if(res.data.gerant_op!==undefined) creditGlow(res.data.gerant_op);
     if(full===true) renderCharts(res.data);
@@ -4691,7 +4700,7 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
   }
   document.getElementById('mergeMode').addEventListener('click', async function(){
     if(merging && mergePick.length>=2){
-      var res=await api('tables',{method:'POST',body:{action:'merge',parent:mergePick[0],children:mergePick.slice(1)}});
+      var res=await api('tables',{method:'POST',body:{action:'merge',parent:mergePick[0],children:mergePick.slice(1),date:document.getElementById('planDate').value||''}});
       if(res.status!==200){ alert((res.data&&res.data.error)||'Impossible de joindre ces tables.'); return; }
       merging=false; mergePick=[]; updateMergeBtn();
       document.getElementById('plan').classList.remove('merging');
@@ -4730,7 +4739,7 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
        'une seule table « '+target.code+' » de '+seats+' couverts.')){
       loadTables(); return;                       // put it back where it was
     }
-    var res=await api('tables',{method:'POST',body:{action:'merge',parent:target.id,children:[dragged.id]}});
+    var res=await api('tables',{method:'POST',body:{action:'merge',parent:target.id,children:[dragged.id],date:document.getElementById('planDate').value||''}});
     if(res.status!==200) alert((res.data&&res.data.error)||'Impossible de joindre ces tables.');
     loadTables();
   }
@@ -4754,10 +4763,11 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
     if(READ_ONLY) return;
     var occ=BUSY[t.id];
     if(!occ || !occ.reservation_id || freeingTbl) return;
+    var here = occ.walkin || occ.arrived;          /* in the room: leaving = Clôturer, never « Sans table » */
     var a = occ.walkin
-      ? await ask('Libérer la table '+t.code+' ?', '', {big:'Sans réservation', pers:occ.party, yes:'Libérer la table', no:'Annuler', danger:true})
+      ? await ask('Table '+t.code, '', {big:'Sans réservation', pers:occ.party, yes:'Clôturer', no:'Annuler'})
       : await ask('Table '+t.code, '',
-                  {big:occ.name||'', pers:occ.party, yes:'Libérer la table', alt:'Changer la table', alt2:'Retour aux réservations', no:'Annuler', danger:true});
+                  {big:occ.name||'', pers:occ.party, yes:here?'Clôturer':'Libérer la table', alt:'Changer la table', alt2:'Retour aux réservations', no:'Annuler', danger:!here});
     if(!a.ok) return;
     if(a.alt){                                           // Changer la table → the usual picker
       var rl=await api('reservations?'+planParams()), rr=((rl.data&&rl.data.reservations)||[]).find(function(x){ return x.id===occ.reservation_id; });
@@ -4774,9 +4784,9 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
     freeingTbl=true;
     try{
       var rid=occ.reservation_id, tid=t.id;
-      var res=await api('assign',{method:'POST',body:{id:rid, action:'free', reason:'départ'}});
+      var res=await api('assign',{method:'POST',body:{id:rid, action:here?'close':'free', reason:'départ'}});
       if(res.status!==200 || !res.data.ok){ toast((res.data&&res.data.error)||'Impossible de libérer la table.'); return; }
-      toast('Table '+t.code+' libérée.', async function(){
+      toast(here ? 'Table '+t.code+' clôturée.' : 'Table '+t.code+' libérée.', async function(){
         var back=await api('assign',{method:'POST',body:{id:rid, table_id:tid}});
         if(back.status!==200 || !back.data.ok) toast((back.data&&back.data.error)||'Annulation impossible.');
         loadTables(); loadReservations(); loadStats();
@@ -5205,23 +5215,32 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
     var chosen=wkSel.slice();
     if(chosen.length){
       wkSaving=true;
-      var done=0, failed=[];
+      /* the selected tables are ONE group: one walk-in on the first table, the
+         others added to it, so « Clôturer » frees them all together */
+      var done=0, failed=[], wid=null, codes=[];
+      var picked=chosen.map(function(id){ return TABLES.filter(function(x){ return x.id===id; })[0]; }).filter(Boolean);
+      var seats=picked.reduce(function(a,t){ return a+(t.merged_seats||t.seats||2); },0);
       try{
-        for(var i=0;i<chosen.length;i++){
-          var t=TABLES.filter(function(x){ return x.id===chosen[i]; })[0];
-          if(!t){ continue; }
-          var res=await api('reservations',{method:'POST',body:{
-            walkin:true,
-            party:Math.min(40, t.merged_seats||t.seats||2),
-            seating:zoneOf(t.zone),
-            table_id:t.id
-          }});
-          if(res.status===200 && res.data.ok) done++; else failed.push(t.code);
+        for(var i=0;i<picked.length;i++){
+          var t=picked[i], res;
+          if(!wid){
+            res=await api('reservations',{method:'POST',body:{
+              walkin:true,
+              party:Math.min(40, seats||2),
+              seating:zoneOf(t.zone),
+              table_id:t.id
+            }});
+            var nr=res.data&&(res.data.reservation||res.data);
+            if(res.status===200 && res.data.ok && nr && nr.id) wid=nr.id;
+          } else {
+            res=await api('assign',{method:'POST',body:{id:wid, action:'add_table', add_table_id:t.id}});
+          }
+          if(res.status===200 && res.data.ok){ done++; codes.push(t.code); } else failed.push(t.code);
         }
       }catch(e){ reportError('walkin', e); }
       finally{ wkSaving=false; }
       toast(done
-        ? (done+' client'+(done>1?'s':'')+' sans réservation installé'+(done>1?'s':'')+
+        ? ('Client sans réservation installé · table'+(codes.length>1?'s ':' ')+codes.join(' + ')+
            (failed.length?' · table'+(failed.length>1?'s':'')+' '+failed.join(', ')+' indisponible'+(failed.length>1?'s':''):'')+'.')
         : 'Aucune table installée'+(failed.length?' — '+failed.join(', ')+' indisponible'+(failed.length>1?'s':''):'')+'.');
       loadReservations(); loadStats();

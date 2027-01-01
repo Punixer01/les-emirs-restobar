@@ -5215,23 +5215,32 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
     var chosen=wkSel.slice();
     if(chosen.length){
       wkSaving=true;
-      var done=0, failed=[];
+      /* the selected tables are ONE group: one walk-in on the first table, the
+         others added to it, so « Clôturer » frees them all together */
+      var done=0, failed=[], wid=null, codes=[];
+      var picked=chosen.map(function(id){ return TABLES.filter(function(x){ return x.id===id; })[0]; }).filter(Boolean);
+      var seats=picked.reduce(function(a,t){ return a+(t.merged_seats||t.seats||2); },0);
       try{
-        for(var i=0;i<chosen.length;i++){
-          var t=TABLES.filter(function(x){ return x.id===chosen[i]; })[0];
-          if(!t){ continue; }
-          var res=await api('reservations',{method:'POST',body:{
-            walkin:true,
-            party:Math.min(40, t.merged_seats||t.seats||2),
-            seating:zoneOf(t.zone),
-            table_id:t.id
-          }});
-          if(res.status===200 && res.data.ok) done++; else failed.push(t.code);
+        for(var i=0;i<picked.length;i++){
+          var t=picked[i], res;
+          if(!wid){
+            res=await api('reservations',{method:'POST',body:{
+              walkin:true,
+              party:Math.min(40, seats||2),
+              seating:zoneOf(t.zone),
+              table_id:t.id
+            }});
+            var nr=res.data&&(res.data.reservation||res.data);
+            if(res.status===200 && res.data.ok && nr && nr.id) wid=nr.id;
+          } else {
+            res=await api('assign',{method:'POST',body:{id:wid, action:'add_table', add_table_id:t.id}});
+          }
+          if(res.status===200 && res.data.ok){ done++; codes.push(t.code); } else failed.push(t.code);
         }
       }catch(e){ reportError('walkin', e); }
       finally{ wkSaving=false; }
       toast(done
-        ? (done+' client'+(done>1?'s':'')+' sans réservation installé'+(done>1?'s':'')+
+        ? ('Client sans réservation installé · table'+(codes.length>1?'s ':' ')+codes.join(' + ')+
            (failed.length?' · table'+(failed.length>1?'s':'')+' '+failed.join(', ')+' indisponible'+(failed.length>1?'s':''):'')+'.')
         : 'Aucune table installée'+(failed.length?' — '+failed.join(', ')+' indisponible'+(failed.length>1?'s':''):'')+'.');
       loadReservations(); loadStats();
