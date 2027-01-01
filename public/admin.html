@@ -2308,9 +2308,7 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
         var nsBtn = (r.status!=='seated')
           ? '<button class="btn btn--no btn--sm" data-act="no_show" data-id="'+r.id+'">No-show</button>' : '';
         var cancelBtn = '<button class="btn btn--ghost btn--sm" data-act="cancelled" data-id="'+r.id+'">Annuler</button>';
-        var closeBtn = (r.table_id && !r.closed_at && (r.arrived_at || r.status==='seated' || r.source==='walkin'))
-          ? '<button class="btn btn--sm btn--m" data-close="'+r.id+'">Clôturer</button>' : '';
-        a=closeBtn+tableBtns+arrToggle+nsBtn+editBtn+cancelBtn+call;   /* table still editable after arrival/seating (#6) */
+        a=tableBtns+arrToggle+nsBtn+editBtn+cancelBtn+call;   /* table still editable after arrival/seating (#6) */
       } else if(r.status==='expired'){
         /* a late guest the 30-min rule auto-expired: the owner can still give
            them a table and seat them if they turn up, or mark a manual No-show
@@ -2405,17 +2403,6 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
       await api('assign',{method:'POST',body:{id:id,action:'free',reason:'départ'}});
       await loadReservations(); await loadStats(); if(typeof loadTables==='function') loadTables();
       toast('Table libérée.', before?function(){ return undo(id,'free',before); }:null);
-    }); });
-    el.querySelectorAll('[data-close]').forEach(function(b){ b.addEventListener('click', async function(){
-      var id=+b.getAttribute('data-close'), r=list.find(function(x){ return x.id===id; });
-      var a=await ask('Clôturer la réservation ?', 'Le client est parti : sa table est libérée.', {big:r?r.name:'', pers:r&&r.party_size, yes:'Clôturer', no:'Annuler'});
-      if(!a.ok) return;
-      var before=r?snap(r):null;
-      busy(b,true);
-      var res=await api('assign',{method:'POST',body:{id:id,action:'close',reason:'départ'}});
-      if(res.status!==200 || !res.data.ok){ toast((res.data&&res.data.error)||'Impossible.'); busy(b,false); return; }
-      await loadReservations(); await loadStats(); if(typeof loadTables==='function') loadTables();
-      toast('Réservation clôturée.', before?function(){ return undo(id,'free',before); }:null);
     }); });
     /* free ONE specific table of the booking (primary or an added one) — #8 */
     el.querySelectorAll('[data-freetbl]').forEach(function(b){ b.addEventListener('click', async function(){
