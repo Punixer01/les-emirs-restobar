@@ -27,8 +27,11 @@ export async function resetPlanForNewShift() {
     const row = await sql`select value from settings where key = 'plan_reset_day'`;
     if (row.length && row[0].value === day) return { skipped: true };
 
-    const joined = await sql`select count(*) as n from tables where merged_into is not null`;
-    await sql`update tables set merged_into = null where merged_into is not null`;
+    /* a join made ahead of time for tonight (or a later night) stays joined */
+    const joined = await sql`select count(*) as n from tables where merged_into is not null
+                             and (merged_for is null or merged_for < ${day})`;
+    await sql`update tables set merged_into = null, merged_for = null where merged_into is not null
+              and (merged_for is null or merged_for < ${day})`;
     await sql`insert into settings (key, value) values ('plan_reset_day', ${day})
               on conflict (key) do update set value = excluded.value`;
     const n = joined.length ? joined[0].n : 0;

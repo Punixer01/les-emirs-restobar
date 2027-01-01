@@ -30,7 +30,7 @@ CREATE TABLE reservations (
   note        text,
   created_at  text default (datetime('now')),
   updated_at  text default (datetime('now'))
-, table_id integer, arrived_at text, seated_at text, late_minutes integer, source text default 'web', waiting integer default 0, modified integer not null default 0, mod_summary text, arrival_undos integer not null default 0, lang text, reminded_at text);
+, table_id integer, arrived_at text, seated_at text, late_minutes integer, source text default 'web', waiting integer default 0, modified integer not null default 0, mod_summary text, arrival_undos integer not null default 0, lang text, reminded_at text, closed_at text);
 CREATE TABLE blacklist (
   id         integer primary key autoincrement,
   phone      text unique not null,
@@ -80,7 +80,7 @@ CREATE TABLE tables (
   seats integer not null default 2, shape text not null default 'round',
   x real not null default 10, y real not null default 10, rot integer not null default 0,
   active integer not null default 1, note text
-, merged_into integer, blocked integer default 0, blocked_note text);
+, merged_into integer, blocked integer default 0, blocked_note text, merged_for text);
 CREATE TABLE rate_limits (key text primary key, count integer not null default 0, reset_at integer not null default 0);
 CREATE TABLE emails (id integer primary key autoincrement, from_addr text not null, from_name text, to_addr text, subject text, body text, snippet text, is_read integer not null default 0, size integer, created_at text default (datetime('now')), direction text not null default 'in', important INTEGER DEFAULT 0, html text, peer text GENERATED ALWAYS AS (
   lower(trim(

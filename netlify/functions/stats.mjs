@@ -14,6 +14,8 @@ export default async (req) => {
 
   /* Today's service, which is what the owner actually watches during a rush:
      who still needs a table, who has walked in, who has not. */
+  const pick = new URL(req.url).searchParams.get("date");
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(String(pick || "")) ? pick : (await sql`select date('now','-3 hours') as d`)[0].d;
   const today = await sql`
     select
       /* A walk-in (Sans réservation) is counted ONLY in its own box: every other
@@ -21,7 +23,7 @@ export default async (req) => {
       sum(case when status='pending' and coalesce(source,'') != 'walkin' then 1 else 0 end) as pending,
       sum(case when (status in ('accepted','arrived','seated','expired','no_show') or (status='pending' and modified=1)) and coalesce(source,'') != 'walkin' then 1 else 0 end) as accepted,
       coalesce(sum(case when status in ('accepted','arrived','seated','expired') and coalesce(source,'') != 'walkin' then party_size else 0 end),0) as covers,
-      sum(case when status in ('accepted','arrived','seated','expired') and coalesce(source,'') != 'walkin' and table_id is null then 1 else 0 end) as no_table,
+      sum(case when status in ('accepted','arrived','seated','expired') and coalesce(source,'') != 'walkin' and table_id is null and closed_at is null then 1 else 0 end) as no_table,
       sum(case when status in ('accepted','arrived','seated','expired') and coalesce(source,'') != 'walkin' and table_id is not null then 1 else 0 end) as with_table,
       sum(case when arrived_at is not null and coalesce(source,'') != 'walkin' then 1 else 0 end) as arrived,
       sum(case when arrived_at is null and status in ('accepted','expired') and coalesce(source,'') != 'walkin' then 1 else 0 end) as not_arrived,
@@ -34,7 +36,7 @@ export default async (req) => {
       sum(case when source='walkin' and table_id is not null and status in ('accepted','arrived','seated') then 1 else 0 end) as walkins,
       sum(case when modified=1 and status='pending' and coalesce(source,'') != 'walkin' then 1 else 0 end) as modified,
       sum(case when coalesce(source,'') != 'walkin' then 1 else 0 end)         as total
-    from reservations where res_date = date('now','-3 hours')`;
+    from reservations where res_date = ${day}`;
 
   /* En attente is the forward-looking queue (today + upcoming), so its KPI/badge
      matches the list, which no longer shows requests whose date has passed. */
@@ -59,7 +61,7 @@ export default async (req) => {
     gerantOp = g.length ? g[0].id : null;
   }
 
-  if (new URL(req.url).searchParams.get("full") !== "1") return json({ today: today[0], gerant_op: gerantOp });
+  if (new URL(req.url).searchParams.get("full") !== "1") return json({ today: today[0], day, gerant_op: gerantOp });
 
   const byStatus = await sql`select status, count(*) as n from reservations group by status`;
   const seating  = await sql`select seating, count(*) as n from reservations group by seating`;

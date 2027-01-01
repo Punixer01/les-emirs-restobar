@@ -54,7 +54,7 @@ export default async (req) => {
     let busy = {};
     if (date) {
       const held = await sql`
-        select id, table_id, name, phone, res_time, party_size, status, waiting, source, note
+        select id, table_id, name, phone, res_time, party_size, status, waiting, source, note, arrived_at
         from reservations
         where res_date = ${date}
           and table_id is not null
@@ -65,6 +65,7 @@ export default async (req) => {
         busy[r.table_id] = {
           reservation_id: r.id, name: r.name, phone: r.phone,
           time: r.res_time, party: r.party_size, status: r.status, note: r.note || "",
+          arrived: !!r.arrived_at || r.status === "seated",
           walkin: r.source === "walkin",        // sans réservation gets its own colour on the plan
         };
       }
@@ -89,12 +90,14 @@ export default async (req) => {
       const parent = await sql`select * from tables where id = ${parentId}`;
       if (!parent.length) return json({ error: "Table principale introuvable." }, 404);
       if (parent[0].merged_into) return json({ error: "Cette table est déjà rattachée à une autre." }, 409);
+      /* the night the join is for (the plan's date): the 4am reset keeps it until then */
+      const forDay = /^\d{4}-\d{2}-\d{2}$/.test(String(b.date || "")) ? b.date : null;
 
       for (const cid of childIds) {
         const kids = await sql`select id from tables where merged_into = ${cid}`;
         if (kids.length) return json({ error: "Séparez d'abord les tables déjà jointes." }, 409);
         await sql`update reservations set table_id = ${parentId} where table_id = ${cid}`;
-        await sql`update tables set merged_into = ${parentId} where id = ${cid}`;
+        await sql`update tables set merged_into = ${parentId}, merged_for = ${forDay} where id = ${cid}`;
       }
       const seats = await sql`select coalesce(sum(seats),0) as n from tables
                               where id = ${parentId} or merged_into = ${parentId}`;
@@ -118,7 +121,7 @@ export default async (req) => {
     if (b.action === "split") {
       const parentId = parseInt(b.parent, 10);
       if (!parentId) return json({ error: "bad request" }, 400);
-      await sql`update tables set merged_into = null where merged_into = ${parentId}`;
+      await sql`update tables set merged_into = null, merged_for = null where merged_into = ${parentId}`;
       return json({ ok: true });
     }
 

@@ -50,6 +50,18 @@ async function sendBack(id, keepTable) {
               late_minutes = null, waiting = 0, updated_at = datetime('now') where id = ${id}`;
 }
 
+/* « Clôturer »: the guest came, ate and left. The booking stays honoured
+   (arrived, counted) and is marked closed; its tables are freed, including any
+   table added to it, and it does NOT go to « Sans table ». */
+async function closeBooking(r) {
+  if (r.table_id) await sql`update tables set merged_into = null, merged_for = null where merged_into = ${r.table_id}`;
+  await sql`update reservations set table_id = null, waiting = 0, closed_at = datetime('now'),
+            updated_at = datetime('now') where id = ${r.id}`;
+}
+/* a guest who is already in the room (arrived, seated, or a walk-in) and loses
+   his table has left: he is closed, never sent back to « Sans table » */
+const inRoom = (r) => !!r.arrived_at || r.status === "seated" || r.source === "walkin";
+
 export default async (req) => {
   if (req.method !== "POST") return json({ error: "method" }, 405);
   const me = auth(req, WRITERS);
@@ -105,7 +117,9 @@ export default async (req) => {
       }
     }
 
+    /* given a table again (or the undo of a Clôturer): the booking is open again */
     const rows = await sql`update reservations set table_id = ${tid}, waiting = 0,
+      closed_at = case when ${tid} is null then closed_at else null end,
       updated_at = datetime('now') where id = ${id} returning *`;
     await logTableEvent(tid || r.table_id, id, tid ? "assign" : "free", me.role, null, r.name);
     return json({ ok: true, reservation: rows[0] });
@@ -167,12 +181,13 @@ export default async (req) => {
 
   /* Free a table by hand: the guest never showed, or turned up so late the
      table was given away. Always leaves a trace. */
-  if (action === "free") {
+  if (action === "free" || action === "close") {
     const freed = r.table_id;
-    const rows = await sql`update reservations set table_id = null, updated_at = datetime('now')
-                           where id = ${id} returning *`;
-    await logTableEvent(freed, id, "free", me.role, b.reason || null, r.name);
-    return json({ ok: true, reservation: rows[0], freed_table: freed });
+    if (action === "close" || inRoom(r)) await closeBooking(r);
+    else await sql`update reservations set table_id = null, updated_at = datetime('now') where id = ${id}`;
+    const rows = await sql`select * from reservations where id = ${id}`;
+    await logTableEvent(freed, id, rows[0].closed_at ? "close" : "free", me.role, b.reason || null, r.name);
+    return json({ ok: true, reservation: rows[0], freed_table: freed, closed: !!rows[0].closed_at });
   }
 
   /* plan de salle: « Retour aux réservations » for the guest on a table */
@@ -223,7 +238,7 @@ export default async (req) => {
     const ownKids = await sql`select id from tables where merged_into = ${tid}`;
     if (ownKids.length) return json({ error: "Séparez d'abord les tables déjà jointes." }, 409);
 
-    await sql`update tables set merged_into = ${r.table_id} where id = ${tid}`;
+    await sql`update tables set merged_into = ${r.table_id}, merged_for = ${r.res_date} where id = ${tid}`;
     await sql`update reservations set table_id = ${r.table_id} where table_id = ${tid} and res_date = ${r.res_date}`;
     await logTableEvent(r.table_id, id, "add_table", me.role, "+" + t[0].code, r.name);
     const seats = await sql`select coalesce(sum(seats),0) as n from tables where id = ${r.table_id} or merged_into = ${r.table_id}`;
@@ -251,6 +266,8 @@ export default async (req) => {
         await sql`update tables set merged_into = null where id = ${np}`;
         await sql`update tables set merged_into = ${np} where merged_into = ${r.table_id}`;
         await sql`update reservations set table_id = ${np} where id = ${id}`;
+      } else if (inRoom(r)) {
+        await closeBooking(r);                                   // his last table: he has left
       } else {
         await sql`update reservations set table_id = null, waiting = 0 where id = ${id}`;
       }

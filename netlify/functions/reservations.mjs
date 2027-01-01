@@ -77,7 +77,7 @@ async function list(req) {
                             order by r.res_date asc, r.res_time asc`);
   } else if (scope === "no_table") {
     rows = await sql.query(`${SELECT} where ${dayEq} and r.status in ('accepted','arrived','seated','expired')
-                            and r.table_id is null and coalesce(r.source,'') != 'walkin' order by r.res_time`, P);
+                            and r.table_id is null and r.closed_at is null and coalesce(r.source,'') != 'walkin' order by r.res_time`, P);
   } else if (scope === "with_table") {
     rows = await sql.query(`${SELECT} where ${dayEq} and r.status in ('accepted','arrived','seated','expired')
                             and r.table_id is not null and coalesce(r.source,'') != 'walkin' order by r.res_time`, P);
@@ -109,11 +109,11 @@ async function list(req) {
     const day = date || null;
     if (day) {
       rows = await sql.query(`${SELECT} where r.res_date = ? and coalesce(r.source,'') != 'walkin'
-                              and ( r.waiting = 1 or (r.status in ('accepted','arrived','seated','expired') and r.table_id is null) )
+                              and ( r.waiting = 1 or (r.status in ('accepted','arrived','seated','expired') and r.table_id is null and r.closed_at is null) )
                               order by r.res_time asc`, [day]);
     } else {
       rows = await sql.query(`${SELECT} where r.res_date = date('now','-3 hours') and coalesce(r.source,'') != 'walkin'
-                              and ( r.waiting = 1 or (r.status in ('accepted','arrived','seated','expired') and r.table_id is null) )
+                              and ( r.waiting = 1 or (r.status in ('accepted','arrived','seated','expired') and r.table_id is null and r.closed_at is null) )
                               order by r.res_time asc`);
     }
   } else if (status === "pending") {
