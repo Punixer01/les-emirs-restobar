@@ -54,7 +54,8 @@ async function sendBack(id, keepTable) {
    (arrived, counted) and is marked closed; its tables are freed, including any
    table added to it, and it does NOT go to « Sans table ». */
 async function closeBooking(r) {
-  if (r.table_id) await sql`update tables set merged_into = null, merged_for = null where merged_into = ${r.table_id}`;
+  if (r.table_id) await sql`update tables set merged_into = null, merged_for = null where merged_into = ${r.table_id}
+                              and (merged_for is null or merged_for = ${r.res_date})`;
   await sql`update reservations set table_id = null, waiting = 0, closed_at = datetime('now'),
             updated_at = datetime('now') where id = ${r.id}`;
 }
@@ -260,11 +261,13 @@ export default async (req) => {
     const reason = String(b.reason || "").slice(0, 120) || "—";
 
     if (tid === r.table_id) {
-      const kids = await sql`select * from tables where merged_into = ${r.table_id} order by id`;
+      const kids = await sql`select * from tables where merged_into = ${r.table_id}
+                             and (merged_for is null or merged_for = ${r.res_date}) order by id`;
       if (kids.length) {
         const np = kids[0].id;                                   // promote first child to primary
         await sql`update tables set merged_into = null where id = ${np}`;
-        await sql`update tables set merged_into = ${np} where merged_into = ${r.table_id}`;
+        await sql`update tables set merged_into = ${np} where merged_into = ${r.table_id}
+                  and (merged_for is null or merged_for = ${r.res_date})`;
         await sql`update reservations set table_id = ${np} where id = ${id}`;
       } else if (inRoom(r)) {
         await closeBooking(r);                                   // his last table: he has left

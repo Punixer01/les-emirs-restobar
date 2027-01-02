@@ -26,6 +26,9 @@ export default async (req) => {
 
   if (req.method === "GET") {
     const tables = await sql`select * from tables order by zone, code`;
+    /* a join made for another night (merged_for) does not exist on this night's plan */
+    const onDay = url.searchParams.get("date");
+    if (onDay) for (const t of tables) if (t.merged_into && t.merged_for && t.merged_for !== onDay) t.merged_into = null;
     // a joined table shows the combined cover count and hides its children
     const kidsOf = {};
     for (const t of tables) if (t.merged_into) (kidsOf[t.merged_into] = kidsOf[t.merged_into] || []).push(t);
@@ -96,7 +99,8 @@ export default async (req) => {
       for (const cid of childIds) {
         const kids = await sql`select id from tables where merged_into = ${cid}`;
         if (kids.length) return json({ error: "Séparez d'abord les tables déjà jointes." }, 409);
-        await sql`update reservations set table_id = ${parentId} where table_id = ${cid}`;
+        if (forDay) await sql`update reservations set table_id = ${parentId} where table_id = ${cid} and res_date = ${forDay}`;
+        else await sql`update reservations set table_id = ${parentId} where table_id = ${cid}`;
         await sql`update tables set merged_into = ${parentId}, merged_for = ${forDay} where id = ${cid}`;
       }
       const seats = await sql`select coalesce(sum(seats),0) as n from tables

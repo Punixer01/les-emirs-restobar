@@ -2389,7 +2389,7 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
       if(SCAN_HIT && SCAN_HIT.id===id) SCAN_HIT=null;   // the scanned guest is checked in: stop pointing
       var res=await api('assign',{method:'POST',body:{id:id,action:'arrived'}});
       /* arrived = on time (the owner's rule): no lateness alert any more */
-      await loadReservations(); await loadStats();
+      await loadReservations(); await loadStats(); loadTables();
       toast('Arrivée enregistrée.', before?function(){ return undo(id,'arrived',before); }:null);
     }); });
     el.querySelectorAll('[data-free]').forEach(function(b){ b.addEventListener('click', async function(){
@@ -4761,8 +4761,11 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
   }
   async function freeFromPlan(t){
     if(READ_ONLY) return;
+    if(freeingTbl) return;
+    var fr=await api('tables?'+planParams());
+    if(fr.status===200 && fr.data && fr.data.busy){ BUSY=fr.data.busy; TABLES=fr.data.tables||TABLES; }
     var occ=BUSY[t.id];
-    if(!occ || !occ.reservation_id || freeingTbl) return;
+    if(!occ || !occ.reservation_id){ renderPlan(); return; }
     var here = occ.walkin || occ.arrived;          /* in the room: leaving = Clôturer, never « Sans table » */
     var a = occ.walkin
       ? await ask('Table '+t.code, '', {big:'Sans réservation', pers:occ.party, yes:'Clôturer', no:'Annuler'})
