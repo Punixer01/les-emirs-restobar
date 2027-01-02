@@ -619,6 +619,9 @@ body.is-gerant .op__acts:not(:has(.op__thumb)), body.is-readonly .op__acts:not(:
 .tres td{font-weight:700}
 .tres td.tres__t,.tres td.tres__h,.tres td.tres__p{white-space:nowrap;font-variant-numeric:tabular-nums}
 .tres__occ{color:#8a6d1f;font-weight:700}
+.tres tbody tr.tres--none{background:#fdf1ea}
+.tres td.tres__t.tres__t--none,.tres td.tres__t--none{color:#a4552f}
+.tres__none{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;font-size:22px;line-height:1;font-weight:800}
 .tres td.tres__h{color:#8b8271;font-weight:600}
 .tres tbody tr{cursor:pointer;transition:background .15s}
 .tres tbody tr:hover,.tres tbody tr:active{background:#faf6ee}
@@ -635,6 +638,7 @@ body.is-gerant .op__acts:not(:has(.op__thumb)), body.is-readonly .op__acts:not(:
   .tres tbody tr:last-child{border-bottom:0}
   .tres td{display:block;padding:0;border:0;min-width:0}
   .tres td.tres__t{grid-area:t;align-self:center;min-width:48px;height:48px;padding:0 8px;border-radius:12px;background:var(--marine);color:#fff;font-size:18px;display:flex;align-items:center;justify-content:center}
+  .tres td.tres__t.tres__t--none{background:#a4552f;color:#fff}
   .tres td.tres__n{grid-area:n;font-size:17px;color:var(--ink,#17150f);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .tres td.tres__o{grid-area:o;font-size:14.5px;font-weight:700}
   .tres td.tres__o .muted{display:none}
@@ -4454,16 +4458,21 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
      Tapping a row opens that table on the plan (switches room if needed). */
   function tresNorm(x){ return String(x||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,''); }
   /* booked tables, by number, narrowed by the search box (name, table, time, occasion, pax) */
+  var WAITING=[];            // accepted bookings of the plan's day with no table (loadWaiting)
   function tresRows(all){
-    var rows=TABLES.filter(function(t){ return BUSY[t.id]; })
-      .sort(function(a,b){ return String(a.code).localeCompare(String(b.code),'fr',{numeric:true}); });
+    var none=WAITING.slice().sort(function(a,b){ return String(a.res_time).localeCompare(String(b.res_time)); })
+      .map(function(r){ return {t:null, r:r, b:{reservation_id:r.id, time:r.res_time, name:r.name, party:r.party_size, note:r.note||''}}; });
+    var rows=none.concat(TABLES.filter(function(t){ return BUSY[t.id]; })
+      .sort(function(a,b){ return String(a.code).localeCompare(String(b.code),'fr',{numeric:true}); })
+      .map(function(t){ return {t:t, b:BUSY[t.id]}; }));
     var q=tresNorm((document.getElementById('tresQ')||{}).value).trim();
     if(all || !q) return rows;
-    return rows.filter(function(t){ var b=BUSY[t.id];
-      var hay=tresNorm([t.code, (t.merged_with||[]).join(' '), b.time?ftime(b.time):'', b.walkin?'sans reservation':b.name, b.note, b.party?b.party+' pax':''].join(' '));
+    return rows.filter(function(x){ var b=x.b, t=x.t;
+      var hay=tresNorm([t?t.code:'sans table', t?(t.merged_with||[]).join(' '):'', b.time?ftime(b.time):'', b.walkin?'sans reservation':b.name, b.note, b.party?b.party+' pax':''].join(' '));
       return q.split(/\s+/).every(function(w){ return hay.indexOf(w)>-1; });
     });
   }
+  function tresCode(t){ return esc(t.code)+((t.merged_with&&t.merged_with.length)?' +'+esc(t.merged_with.join('+')):''); }
   function renderTres(){
     var box=document.getElementById('tresList'); if(!box) return;
     var n=tresRows(true).length, rows=tresRows();
@@ -4473,12 +4482,12 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
     var dd=new Date(d+'T12:00:00');
     document.getElementById('tresDay').textContent = d===todayStr() ? "Aujourd'hui" :
       dd.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});
-    if(!n){ box.innerHTML='<div class="tres__empty">Aucune table réservée ce jour-là.</div>'; return; }
+    if(!n){ box.innerHTML='<div class="tres__empty">Aucune réservation ce jour-là.</div>'; return; }
     if(!rows.length){ box.innerHTML='<div class="tres__empty">Aucun résultat.</div>'; return; }
     box.innerHTML='<table class="tres"><thead><tr><th>Table</th><th>Heure</th><th>Nom</th><th>Pax</th><th>Occasion</th></tr></thead><tbody>'+
-      rows.map(function(t){ var b=BUSY[t.id];
-        var code=esc(t.code)+((t.merged_with&&t.merged_with.length)?' +'+esc(t.merged_with.join('+')):'');
-        return '<tr data-t="'+t.id+'"><td class="tres__t">'+code+'</td>'+
+      rows.map(function(x){ var t=x.t, b=x.b;
+        return (t ? '<tr data-t="'+t.id+'"><td class="tres__t">'+tresCode(t)+'</td>'
+                  : '<tr class="tres--none" data-r="'+b.reservation_id+'"><td class="tres__t tres__t--none" title="Sans table"><span class="tres__none" aria-label="Sans table">&#8856;</span></td>')+
           '<td class="tres__h">'+(b.time?ftime(b.time):'')+'</td>'+
           '<td class="tres__n">'+(b.walkin?'Sans réservation':esc(b.name||''))+'</td>'+
           '<td class="tres__p">'+(b.party? b.party+'<span class="tres__pl"> pax</span>' :'')+'</td>'+
@@ -4493,19 +4502,19 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
     /* Imprimer: a clean A4 sheet in a hidden frame — Table · Heure · Nom · Pax · Occasion */
     document.getElementById('tresPrint').addEventListener('click', function(){
       var rows=tresRows();            // prints what the search shows
-      if(!rows.length){ toast('Aucune table réservée à imprimer.'); return; }
+      if(!rows.length){ toast('Aucune réservation à imprimer.'); return; }
       var d=document.getElementById('planDate').value || todayStr();
       var day=new Date(d+'T12:00:00').toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
-      var pax=rows.reduce(function(n,t){ return n+(+BUSY[t.id].party||0); },0);
+      var pax=rows.reduce(function(n,x){ return n+(+x.b.party||0); },0);
       var html='<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Tableau de réservation</title><style>'+
         '@page{size:A4;margin:14mm}body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:0}'+
         'h1{font-size:20px;margin:0 0 2px}p{margin:0 0 14px;color:#555;font-size:13px}'+
         'table{width:100%;border-collapse:collapse;font-size:13px}th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.06em;border-bottom:2px solid #111;padding:6px 8px}'+
         'td{border-bottom:1px solid #ccc;padding:7px 8px;vertical-align:top}td.b{font-weight:700;white-space:nowrap}tr{page-break-inside:avoid}'+
-        '</style></head><body><h1>Les Émirs — Tableau de réservation</h1><p>'+esc(day)+' · '+rows.length+' table'+(rows.length>1?'s':'')+' · '+pax+' pax</p>'+
+        '</style></head><body><h1>Les Émirs — Tableau de réservation</h1><p>'+esc(day)+' · '+rows.length+' réservation'+(rows.length>1?'s':'')+' · '+pax+' pax</p>'+
         '<table><thead><tr><th>Table</th><th>Heure</th><th>Nom</th><th>Pax</th><th>Occasion</th></tr></thead><tbody>'+
-        rows.map(function(t){ var b=BUSY[t.id];
-          var code=esc(t.code)+((t.merged_with&&t.merged_with.length)?' +'+esc(t.merged_with.join('+')):'');
+        rows.map(function(x){ var t=x.t, b=x.b;
+          var code=t ? tresCode(t) : '&#8856; SANS TABLE';
           return '<tr><td class="b">'+code+'</td><td style="color:#777;white-space:nowrap">'+(b.time?ftime(b.time):'')+'</td><td class="b">'+(b.walkin?'Sans réservation':esc(b.name||''))+'</td>'+
             '<td class="b">'+(b.party||'')+'</td><td>'+esc(b.note||'')+'</td></tr>';
         }).join('')+'</tbody></table></body></html>';
@@ -4518,6 +4527,8 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
     });
     m.addEventListener('click', function(e){ if(e.target===m) show('tresModal', false); });
     document.getElementById('tresList').addEventListener('click', function(e){
+      var nr=e.target.closest('tr[data-r]');
+      if(nr){ var w=WAITING.find(function(x){ return x.id===+nr.getAttribute('data-r'); }); if(w){ show('tresModal', false); openPicker(w); } return; }
       var tr=e.target.closest('tr[data-t]'); if(!tr) return;
       var id=+tr.getAttribute('data-t'), t=TABLES.find(function(x){ return x.id===id; }); if(!t) return;
       show('tresModal', false);
@@ -4878,6 +4889,8 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
     var d=document.getElementById('planDate').value;
     var res=await api('reservations?scope=waiting'+(d?('&date='+encodeURIComponent(d)):''));
     var list=(res.data&&res.data.reservations)||[]; var el=document.getElementById('waitList');
+    WAITING=list; if(document.getElementById('tresModal') && !document.getElementById('tresModal').classList.contains('hide')) renderTres();
+    document.getElementById('tresBtnN').textContent=tresRows(true).length ? ' ('+tresRows(true).length+')' : '';
     document.getElementById('waitCount').textContent=list.length?(list.length+' à placer'):'';
     if(!list.length){ el.innerHTML='<div class="empty">Toutes les tables sont attribuées.</div>'; return; }
     el.innerHTML=list.map(function(r){
