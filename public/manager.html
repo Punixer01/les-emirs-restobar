@@ -151,7 +151,7 @@ a.btn{text-decoration:none}
 /* ---- role limits, on screen as well as in the API ----
    watcher (/watcher): strictly read-only — every control that would change
    something is removed; only Export stays. */
-body.is-readonly [data-act], body.is-readonly [data-free], body.is-readonly [data-freetbl],
+body.is-readonly [data-act], body.is-readonly [data-reopen], body.is-readonly [data-close], body.is-readonly [data-free], body.is-readonly [data-freetbl],
 body.is-readonly [data-addtbl], body.is-readonly [data-msg], body.is-readonly [data-msg2],
 body.is-readonly [data-rep], body.is-readonly [data-read], body.is-readonly [data-restore],
 body.is-readonly [data-mdel], body.is-readonly [data-mreply], body.is-readonly [data-mstar],
@@ -744,6 +744,7 @@ body.is-gerant .op__acts:not(:has(.op__thumb)), body.is-readonly .op__acts:not(:
 .tag--arr{background:#eaf3ef;color:#1f473f;border:1px solid #b7d6c8}
 /* the guest has left: shown at the top of the card, beside the status */
 .row__st{float:right;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;margin:0 0 4px 10px}
+.act .act__one{grid-column:1/-1}
 .pill--closed{background:var(--marine);color:#fff}
 .is-past #tblAdd,.is-past #mergeMode,.is-past #planLock{display:none}
 .row__got{font-size:12.5px;color:#8b8271;margin-top:4px;white-space:nowrap}
@@ -2312,6 +2313,8 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
         (r.table_code?'<button class="btn btn--sm btn--ghost" data-addtbl="'+r.id+'">+ Table</button>':'')+
         freeButtons(r);   /* one "Libérer" per assigned table, freed individually (#8) */
       var a='';
+      /* closed: the guest has left, one button only — to undo a mistake */
+      var closed=r.closed_at && ['accepted','arrived','seated','expired'].indexOf(r.status)>=0;
       var editBtn='<button class="btn btn--sm btn--ghost" data-editres="'+r.id+'">Modifier</button>';
       if(r.status==='pending'){
         a='<button class="btn btn--sm btn--ghost" data-pick="'+r.id+'">Accepter</button>'+
@@ -2348,7 +2351,8 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
       } else if(r.status==='cancelled'){
         a='<button class="btn btn--sm btn--ghost" data-restore="'+r.id+'">Rétablir</button>'+call;
       } else { a=call; }
-      a+='<button class="btn btn--sm btn--ghost btn--ico" data-msg="'+r.id+'" data-nm="'+esc(r.name)+'" data-ph="'+esc(r.phone)+'" data-em="'+esc(r.email||'')+'" aria-label="Écrire à '+esc(r.name)+'" title="Écrire au client"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="15" rx="2.5"/><path d="m3 7 8.2 5.6a1.5 1.5 0 0 0 1.6 0L21 7"/></svg><span class="btn__lbl">Message</span></button>';
+      if(closed) a='<button class="btn btn--sm btn--ghost act__one" data-reopen="'+r.id+'">Annuler la clôture</button>';
+      else a+='<button class="btn btn--sm btn--ghost btn--ico" data-msg="'+r.id+'" data-nm="'+esc(r.name)+'" data-ph="'+esc(r.phone)+'" data-em="'+esc(r.email||'')+'" aria-label="Écrire à '+esc(r.name)+'" title="Écrire au client"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="15" rx="2.5"/><path d="m3 7 8.2 5.6a1.5 1.5 0 0 0 1.6 0L21 7"/></svg><span class="btn__lbl">Message</span></button>';
       var st='<span class="pill pill--'+r.status+'">'+statusFr(r.status)+(r.arrived_at&&r.status==='accepted'?' · arrivé':'')+'</span>';
       return '<div class="row'+(r.closed_at?' row--closed':'')+'" data-rid="'+r.id+'">'+
         '<div class="row__main">'+
@@ -2428,6 +2432,14 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
       var res=await api('assign',{method:'POST',body:{id:id,action:'free',reason:'départ'}});
       await loadReservations(); await loadStats(); if(typeof loadTables==='function') loadTables();
       toast('Table libérée.', before?async function(){ await undo(id,'free',before); await rejoin(id,res.data&&res.data.split); }:null);
+    }); });
+    el.querySelectorAll('[data-reopen]').forEach(function(b){ b.addEventListener('click', async function(){
+      busy(b,true);
+      var res=await api('assign',{method:'POST',body:{id:+b.getAttribute('data-reopen'),action:'reopen'}});
+      if(res.status!==200 || !res.data.ok){ toast((res.data&&res.data.error)||'Impossible.'); busy(b,false); return; }
+      await loadReservations(); await loadStats(); if(typeof loadTables==='function') loadTables();
+      var tk=res.data.taken||[];
+      toast('Clôture annulée.'+(tk.length?' Table'+(tk.length>1?'s ':' ')+tk.join(', ')+' déjà prise'+(tk.length>1?'s':'')+' : '+(res.data.reservation.table_id?'le client garde les autres.':'le client est sans table.'):''));
     }); });
     el.querySelectorAll('[data-close]').forEach(function(b){ b.addEventListener('click', async function(){
       var id=+b.getAttribute('data-close'), r=list.find(function(x){ return x.id===id; });
@@ -3809,7 +3821,7 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
       case 'reservation-restore': return 'Réservation '+R(b.id)+' rétablie';
       case 'assign':
         if(b.table_id!==undefined) return b.table_id ? (T(b.table_id)+' attribuée · '+R(b.id)) : ('Table libérée · '+R(b.id));
-        return ({arrived:'Arrivée enregistrée', unarrive:'Arrivée annulée', seated:'Client installé', free:'Table libérée',
+        return ({arrived:'Arrivée enregistrée', unarrive:'Arrivée annulée', seated:'Client installé', free:'Table libérée', close:'Réservation clôturée', reopen:'Clôture annulée',
           wait:"Mis en attente d'une table", add_table:'Table ajoutée ('+T(b.add_table_id)+')', free_table:'Table libérée ('+T(b.free_table_id)+')',
           remove_table:'Table retirée ('+T(b.remove_table_id)+')'}[b.action] || 'Placement')+' · '+R(b.id);
       case 'scan': return "QR code scanné à l'accueil";
@@ -4978,7 +4990,7 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
     var res=await api('history?limit=40');
     var list=(res.data&&res.data.history)||[];
     if(!list.length){ el.innerHTML='<div class="empty">Aucun mouvement de table pour le moment.</div>'; return; }
-    var KIND={assign:'attribuée', free:'libérée'};
+    var KIND={assign:'attribuée', free:'libérée', close:'clôturée', reopen:'clôture annulée', add_table:'table ajoutée', remove_table:'table retirée'};
     el.innerHTML=list.map(function(h){
       var when=String(h.at||'').replace('T',' ').slice(0,16);
       return '<div class="row"><div class="row__main">'+

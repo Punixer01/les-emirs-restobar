@@ -207,6 +207,36 @@ export default async (req) => {
     return json({ ok: true, reservation: rows[0], freed_table: freed, closed: !!rows[0].closed_at, split });
   }
 
+  /* « Annuler la clôture »: closed by mistake. He gets his table back, with the
+     ones joined to it — except what someone else has taken since. */
+  if (action === "reopen") {
+    if (!r.closed_at) return json({ error: "Cette réservation n’est pas clôturée." }, 409);
+    const past = (await sql`select date('now','-3 hours') as d`)[0].d > r.res_date;
+    if (past) {          // a past night keeps its record of who had which table
+      const rows = await sql`update reservations set closed_at = null, updated_at = datetime('now') where id = ${id} returning *`;
+      await logTableEvent(r.sat_table_id, id, "reopen", me.role, null, r.name);
+      return json({ ok: true, reservation: rows[0], taken: [] });
+    }
+    const wanted = [r.sat_table_id, ...String(r.sat_extra || "").split(",").map(Number)].filter(Boolean);
+    const taken = [];
+    let main = null;
+    for (const tid of wanted) {
+      const t = (await sql`select * from tables where id = ${tid}`)[0];
+      if (!t) continue;
+      const others = await sql`select res_time, status, arrived_at from reservations
+        where table_id = ${tid} and res_date = ${r.res_date} and id != ${id} and status in ('accepted','arrived','seated')`;
+      const held = others.some((o) => o.arrived_at || o.status === "seated" || Math.abs(mins(o.res_time) - mins(r.res_time)) < 120);
+      const kids = main ? await sql`select id from tables where merged_into = ${tid}` : [];
+      if (held || t.merged_into || t.active === 0 || kids.length) { taken.push(t.code); continue; }
+      if (!main) main = tid;
+      else await sql`update tables set merged_into = ${main}, merged_for = ${r.res_date} where id = ${tid}`;
+    }
+    const rows = await sql`update reservations set closed_at = null, table_id = ${main}, sat_table_id = null, sat_extra = null,
+      updated_at = datetime('now') where id = ${id} returning *`;
+    await logTableEvent(main, id, "reopen", me.role, null, r.name);
+    return json({ ok: true, reservation: rows[0], taken });
+  }
+
   /* plan de salle: « Retour aux réservations » for the guest on a table */
   if (action === "back") {
     await sendBack(id, true);          // the table stays theirs — only the arrival is undone
