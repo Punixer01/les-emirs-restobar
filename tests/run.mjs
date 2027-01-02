@@ -14,7 +14,7 @@ const TMP = path.join(HERE, ".tmp");
 fs.rmSync(TMP, { recursive: true, force: true });
 fs.mkdirSync(path.join(TMP, "_lib"), { recursive: true });
 for (const f of fs.readdirSync(SRC)) if (f.endsWith(".mjs")) fs.copyFileSync(path.join(SRC, f), path.join(TMP, f));
-for (const f of ["auth.mjs", "util.mjs", "dues.mjs", "xlsx.mjs", "qr.mjs", "reminders.mjs", "clictopay.mjs"])
+for (const f of ["auth.mjs", "util.mjs", "dues.mjs", "xlsx.mjs", "qr.mjs", "reminders.mjs", "clictopay.mjs", "join.mjs"])
   fs.copyFileSync(path.join(SRC, "_lib", f), path.join(TMP, "_lib", f));
 
 /* the database: every query is logged; a test decides the answers */

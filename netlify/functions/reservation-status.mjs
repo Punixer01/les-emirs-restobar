@@ -1,6 +1,7 @@
 import { sql } from "./_lib/db.mjs";
 import { json, readBody, fmtDate, fmtTime } from "./_lib/util.mjs";
 import { auth, WRITERS } from "./_lib/auth.mjs";
+import { splitTables } from "./_lib/join.mjs";
 import { notifyClientDecision, notifyClientCancelled, notifyClientCustom, pushOwners } from "./_lib/notify.mjs";
 
 const ALLOWED = ["pending", "accepted", "declined", "arrived", "seated", "no_show", "cancelled", "expired"];
@@ -80,6 +81,8 @@ export default async (req) => {
   if (!rows.length) return json({ error: "not found" }, 404);
   const r = rows[0];
   const alreadyCame = before.length && (before[0].arrived_at || before[0].status === "arrived" || before[0].status === "seated");
+
+  if (status === "cancelled" || status === "declined" || status === "no_show") await splitTables(r);
 
   // client stats + policy side-effects — a visit counts once
   if ((status === "seated" || status === "arrived") && r.client_id && !alreadyCame) {

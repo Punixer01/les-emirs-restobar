@@ -1,4 +1,5 @@
 import { sql } from "./_lib/db.mjs";
+import { splitTables } from "./_lib/join.mjs";
 import { json, readBody, fmtTime, zoneOf, seatFr } from "./_lib/util.mjs";
 import { verifyEditToken } from "./_lib/auth.mjs";
 import { rateLimit } from "./_lib/ratelimit.mjs";
@@ -65,6 +66,7 @@ export default async (req) => {
          set status = 'cancelled', table_id = null, waiting = 0,
              mod_summary = 'Annulé par le client', updated_at = datetime('now')
        where id = ${id} returning *`;
+    await splitTables(r);
     try {
       await sql`insert into events (type, path, meta) values (
         'reservation', ${"reservation:" + id},
