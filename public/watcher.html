@@ -737,7 +737,7 @@ body.is-gerant .op__acts:not(:has(.op__thumb)), body.is-readonly .op__acts:not(:
 .tag--own{background:#eee9dd;color:#726a5c}
 .tag--arr{background:#eaf3ef;color:#1f473f;border:1px solid #b7d6c8}
 .tag--closed{background:#efece4;color:#5d5648;border:1px solid #d8d1c1}
-.row__got{font-size:12.5px;color:#8b8271;margin-top:4px}
+.row__got{font-size:12.5px;color:#8b8271;margin-top:4px;white-space:nowrap}
 .tag--mod{background:#fdf1ea;color:#a4552f;border:1px solid #e8cbbb;font-weight:600}
 .tag--paid{background:#e6f2ea;color:#1f6b3a;border:1px solid #bfdcc8;font-weight:600}
 .tag--due{background:#fbf3e2;color:#8a6d1f;border:1px solid #ecdfbf;font-weight:600}
@@ -2341,7 +2341,7 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
               r.email?'<span class="brk">'+esc(r.email)+'</span>':'',
               '<span class="nowrap">réf '+esc(r.reference)+'</span>'
             ].filter(Boolean).join(' · ')+history(r)+'</div>'+
-          (r.created_at?'<div class="row__got">'+(r.source==='web'?'Réservée par le client le ':'Ajoutée le ')+fdate(tnTs(r.created_at).slice(0,10))+' à '+tnTs(r.created_at).slice(11,16)+'</div>':'')+
+          (r.created_at?'<div class="row__got">'+(r.source==='web'?'Réservée par le client ':'Ajoutée le ')+fdate(tnTs(r.created_at).slice(0,10))+' à '+tnTs(r.created_at).slice(11,16)+'</div>':'')+
           occasion(r)+
           (r.mod_summary&&r.status!=='cancelled'&&r.status!=='declined'?'<div class="row__mod">'+esc(r.mod_summary)+'</div>':'')+
         '</div>'+
