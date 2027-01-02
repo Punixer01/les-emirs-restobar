@@ -86,6 +86,8 @@ alter table tables add column blocked integer default 0;
 alter table tables add column blocked_note text;
 alter table tables add column merged_for text;
 alter table reservations add column closed_at text;
+alter table reservations add column sat_table_id integer;
+alter table reservations add column sat_extra text;
 alter table clients add column on_time integer default 0;
 alter table clients add column late_count integer default 0;
 `;

@@ -737,6 +737,7 @@ body.is-gerant .op__acts:not(:has(.op__thumb)), body.is-readonly .op__acts:not(:
 .tag--own{background:#eee9dd;color:#726a5c}
 .tag--arr{background:#eaf3ef;color:#1f473f;border:1px solid #b7d6c8}
 .tag--closed{background:#efece4;color:#5d5648;border:1px solid #d8d1c1}
+.is-past #tblAdd,.is-past #mergeMode,.is-past #planLock{display:none}
 .row__got{font-size:12.5px;color:#8b8271;margin-top:4px;white-space:nowrap}
 .tag--mod{background:#fdf1ea;color:#a4552f;border:1px solid #e8cbbb;font-weight:600}
 .tag--paid{background:#e6f2ea;color:#1f6b3a;border:1px solid #bfdcc8;font-weight:600}
@@ -2100,6 +2101,7 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
     var t='';
     if(r.table_code) t+='<span class="tag tag--table">'+tableLabel(r)+'</span>';
     if(r.arrived_at) t+='<span class="tag tag--arr">arrivé</span>';
+    if(!r.table_code && r.sat_code) t+='<span class="tag tag--table">table '+esc(r.sat_code)+(r.sat_more?' +'+esc(String(r.sat_more).split(',').join(' +')):'')+'</span>';   /* the table he had */
     if(r.closed_at) t+='<span class="tag tag--closed">clôturée à '+esc(tnTs(r.closed_at).slice(11,16))+'</span>';   /* the guest has left */            /* stays visible while Accepté (#2) */
     if(r.arrival_undos>0) t+='<span class="tag tag--corr" title="Arrivée corrigée '+r.arrival_undos+' fois (clic par erreur)">↩ '+r.arrival_undos+' correction'+(r.arrival_undos>1?'s':'')+'</span>';
     if(r.modified&&r.status==='pending') t+='<span class="tag tag--mod">modifiée · à revoir</span>';  /* pending only: the "à revoir" action cue; accepted cards rely on the detail line below (no duplicate) */
@@ -4376,10 +4378,29 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
     var d=document.getElementById('planDate').value || todayStr();
     return 'date='+d;
   }
+  /* a past day: the plan shows who had which table and nothing can be changed */
+  var PAST=false, HIST=[];
+  function pastCodes(h){ return [h.table_id].concat(h.extra).map(function(id){ var t=TABLES.find(function(x){ return x.id===id; }); return t?t.code:''; }).filter(Boolean); }
+  async function showPast(t){
+    var l=HIST.filter(function(h){ return h.table_id===t.id || h.extra.indexOf(t.id)>=0; });
+    if(!l.length){ toast('Table '+t.code+' : aucun client ce jour-là.'); return; }
+    var html=l.map(function(h){ var c=pastCodes(h);
+      return '<b>'+(h.walkin?'Sans réservation':esc(h.name||''))+'</b> ('+(+h.party||0)+' pax) · '+ftime(h.time)+
+        (c.length>1?'\nTables '+esc(c.join(' + ')):'')+
+        '\n'+(h.closed_at?'Clôturée à '+esc(tnTs(h.closed_at).slice(11,16)):h.arrived?'Arrivé':'Pas marqué arrivé')+
+        (h.note?' · '+esc(h.note):''); }).join('\n\n');
+    var a=await ask('Table '+t.code, html, {html:true, yes:'Voir les réservations', no:'Fermer'});
+    if(a.ok) goResList(l[0].reservation_id, '@accepted');
+  }
   async function loadTables(){
     var res=await api('tables?'+planParams());
     if(res.status!==200){ document.getElementById('plan').innerHTML='<div class="empty" style="padding:60px 0">Impossible de charger le plan.</div>'; return; }
     TABLES=res.data.tables||[]; BUSY=res.data.busy||{};
+    PAST=!!res.data.past; HIST=res.data.history||[];
+    document.querySelector('section[data-panel="salle"]').classList.toggle('is-past', PAST);
+    if(PAST && !planLocked) document.getElementById('planLock').click();
+    document.getElementById('planHint').textContent = PAST ? 'Plan de ce jour-là, en lecture seule · touchez une table pour voir le client'
+      : 'Touchez une table occupée pour la libérer · une table libre pour la modifier';
     renderPlan();
     loadWaiting();
   }
@@ -4427,7 +4448,7 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
          glance which tables were added to this one */
       (joined?'<span class="tbl__join" title="Tables ajoutées : '+esc(t.merged_with.join(', '))+'">+'+esc(t.merged_with.join('+'))+'</span>':'')+
       '<span class="tbl__code">'+esc(t.code)+'</span>'+
-      '<span class="tbl__seats">'+(b? (b.walkin?'sans rés.':esc(b.name.split(' ')[0])) : (t.merged_seats||t.seats)+' pl.')+'</span>'+
+      '<span class="tbl__seats">'+(b? (b.n>1?b.n+' clients':b.walkin?'sans rés.':esc(b.name.split(' ')[0])) : (t.merged_seats||t.seats)+' pl.')+'</span>'+
       '</div>';
   }
   function renderPlan(){
@@ -4462,7 +4483,11 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
   function tresRows(all){
     var none=WAITING.slice().sort(function(a,b){ return String(a.res_time).localeCompare(String(b.res_time)); })
       .map(function(r){ return {t:null, r:r, b:{reservation_id:r.id, time:r.res_time, name:r.name, party:r.party_size, note:r.note||''}}; });
-    var rows=none.concat(TABLES.filter(function(t){ return BUSY[t.id]; })
+    var rows=none.concat(PAST ? HIST.map(function(h){
+      var t=TABLES.find(function(x){ return x.id===h.table_id; });
+      return t ? {t:Object.assign({}, t, {merged_with:pastCodes(h).slice(1)}), b:h} : null; }).filter(Boolean)
+      .sort(function(a,b){ return String(a.t.code).localeCompare(String(b.t.code),'fr',{numeric:true}); })
+      : TABLES.filter(function(t){ return BUSY[t.id]; })
       .sort(function(a,b){ return String(a.code).localeCompare(String(b.code),'fr',{numeric:true}); })
       .map(function(t){ return {t:t, b:BUSY[t.id]}; }));
     var q=tresNorm((document.getElementById('tresQ')||{}).value).trim();
@@ -4528,12 +4553,12 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
     m.addEventListener('click', function(e){ if(e.target===m) show('tresModal', false); });
     document.getElementById('tresList').addEventListener('click', function(e){
       var nr=e.target.closest('tr[data-r]');
-      if(nr){ var w=WAITING.find(function(x){ return x.id===+nr.getAttribute('data-r'); }); if(w){ show('tresModal', false); openPicker(w); } return; }
+      if(nr){ var w=WAITING.find(function(x){ return x.id===+nr.getAttribute('data-r'); }); if(w){ show('tresModal', false); if(PAST) goResList(w.id, '@accepted'); else openPicker(w); } return; }
       var tr=e.target.closest('tr[data-t]'); if(!tr) return;
       var id=+tr.getAttribute('data-t'), t=TABLES.find(function(x){ return x.id===id; }); if(!t) return;
       show('tresModal', false);
       /* the table number → straight to that client in Réservations (like « Retour », nothing changes) */
-      if(e.target.closest('td.tres__t') && BUSY[id] && BUSY[id].reservation_id){ goResList(BUSY[id].reservation_id, '@with_table'); return; }
+      if(!PAST && e.target.closest('td.tres__t') && BUSY[id] && BUSY[id].reservation_id){ goResList(BUSY[id].reservation_id, '@with_table'); return; }
       var z=document.getElementById('planZone');
       if(!inZone(t, z.value)){ for(var i=0;i<z.options.length;i++){ if(inZone(t, z.options[i].value)){ z.value=z.options[i].value; break; } } }
       planFocus={id:id, until:Date.now()+8000};
@@ -4654,6 +4679,7 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
         return;
       }
       if(moved) return;                    // a scroll, not a tap
+      if(PAST){ showPast(t); return; }
       if(READ_ONLY) return;                // watcher: the plan is a picture, not a control
       if(wkPick){ chooseWalkinTable(t); return; }   // placing a walk-in
       if(merging){                         // tap = pick for a join
@@ -4771,6 +4797,7 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
     loadTables(); loadReservations(); loadStats();
   }
   async function freeFromPlan(t){
+    if(PAST){ showPast(t); return; }
     if(READ_ONLY) return;
     if(freeingTbl) return;
     var fr=await api('tables?'+planParams());
@@ -4891,7 +4918,7 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
     var list=(res.data&&res.data.reservations)||[]; var el=document.getElementById('waitList');
     WAITING=list; if(document.getElementById('tresModal') && !document.getElementById('tresModal').classList.contains('hide')) renderTres();
     document.getElementById('tresBtnN').textContent=tresRows(true).length ? ' ('+tresRows(true).length+')' : '';
-    document.getElementById('waitCount').textContent=list.length?(list.length+' à placer'):'';
+    document.getElementById('waitCount').textContent=list.length?(list.length+(PAST?' sans table enregistrée':' à placer')):'';
     if(!list.length){ el.innerHTML='<div class="empty">Toutes les tables sont attribuées.</div>'; return; }
     el.innerHTML=list.map(function(r){
       var tag = r.waiting ? '<span class="tag tag--wait">en attente</span>'
@@ -4899,7 +4926,7 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
       return '<div class="row"><div class="row__main"><div class="row__name">'+esc(r.name)+
         tag+(r.late_minutes?'<span class="tag tag--late">'+r.late_minutes+' min de retard</span>':'')+'</div>'+
         '<div class="row__sub">'+ftime(r.res_time)+' · '+r.party_size+' couv. · '+seat(r.seating)+' · <a href="tel:'+esc(r.phone)+'">'+esc(r.phone)+'</a></div></div>'+
-        '<div class="act"><button class="btn btn--sm" data-place="'+r.id+'">Placer</button></div></div>';
+        (PAST?'':'<div class="act"><button class="btn btn--sm" data-place="'+r.id+'">Placer</button></div>')+'</div>';
     }).join('');
     el.querySelectorAll('[data-place]').forEach(function(b){
       b.addEventListener('click', function(){

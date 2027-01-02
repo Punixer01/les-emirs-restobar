@@ -65,7 +65,10 @@ export default async (req) => {
     update reservations
        set status = ${status}, table_id = ${table_id}, waiting = ${waiting},
            arrived_at = ${arrived_at}, seated_at = ${seated_at}, late_minutes = ${late_minutes},
-           closed_at = null, updated_at = datetime('now')
+           closed_at = null,
+           sat_table_id = case when ${table_id} is null then sat_table_id else null end,
+           sat_extra = case when ${table_id} is null then sat_extra else null end,
+           updated_at = datetime('now')
      where id = ${id} returning *`;
 
   try {

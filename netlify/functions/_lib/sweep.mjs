@@ -56,16 +56,30 @@ export async function resetPlanForNewShift() {
   }
 }
 
+/* The plan of a past night stays readable: before the tables are handed back,
+   each booking keeps the table it had (sat_table_id) and the ones added to it
+   (sat_extra, ids separated by commas). */
+async function keepPlanHistory() {
+  await sql`update reservations set sat_table_id = table_id,
+              sat_extra = nullif(trim(coalesce(sat_extra,'') || ',' || coalesce((
+                select group_concat(k.id) from tables k where k.merged_into = reservations.table_id
+                  and (k.merged_for is null or k.merged_for = reservations.res_date)),''), ','), '')
+            where table_id is not null and sat_table_id is null and res_date < date('now','-3 hours')`;
+}
+
 let lastRun = 0;
 
 export async function sweepExpired(force) {
   const now = Date.now();
   if (!force && now - lastRun < 60_000) return { skipped: true };
   lastRun = now;
-  /* a new business day also means a fresh room */
-  await resetPlanForNewShift();
   /* reminder emails ride along: any dashboard poll (or the cron) sends what is due */
   try { await sendDueReminders(); } catch (e) { console.error("[sweep reminders]", e); }
+  /* write down last night's tables first; if that fails, free nothing this time */
+  try { await keepPlanHistory(); }
+  catch (e) { console.error("[plan history]", e); return { error: String((e && e.message) || e) }; }
+  /* a new business day also means a fresh room */
+  await resetPlanForNewShift();
   try {
     /* 1) Same day, more than 30 minutes past the booked time and still not
        arrived -> EXPIRED (never an automatic no-show: the owner marks no-shows

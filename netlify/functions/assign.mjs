@@ -50,13 +50,20 @@ async function sendBack(id, keepTable) {
               late_minutes = null, waiting = 0, updated_at = datetime('now') where id = ${id}`;
 }
 
+/* the tables a guest had, kept for the plan of past nights: "3,14" (ids) */
+const satList = (had, more, primary) =>
+  [...new Set([...String(had || "").split(",").map(Number), ...more])].filter((x) => x && x !== primary).join(",") || null;
 /* « Clôturer »: the guest came, ate and left. The booking stays honoured
    (arrived, counted) and is marked closed; its tables are freed, including any
    table added to it, and it does NOT go to « Sans table ». */
 async function closeBooking(r) {
+  const kids = r.table_id ? await sql`select id from tables where merged_into = ${r.table_id}
+                                      and (merged_for is null or merged_for = ${r.res_date})` : [];
+  const extra = satList(r.sat_extra, kids.map((k) => k.id), r.table_id);
   if (r.table_id) await sql`update tables set merged_into = null, merged_for = null where merged_into = ${r.table_id}
                               and (merged_for is null or merged_for = ${r.res_date})`;
-  await sql`update reservations set table_id = null, waiting = 0, closed_at = datetime('now'),
+  await sql`update reservations set sat_table_id = coalesce(table_id, sat_table_id), sat_extra = ${extra},
+            table_id = null, waiting = 0, closed_at = datetime('now'),
             updated_at = datetime('now') where id = ${r.id}`;
 }
 /* a guest who is already in the room (arrived, seated, or a walk-in) and loses
@@ -121,6 +128,8 @@ export default async (req) => {
     /* given a table again (or the undo of a Clôturer): the booking is open again */
     const rows = await sql`update reservations set table_id = ${tid}, waiting = 0,
       closed_at = case when ${tid} is null then closed_at else null end,
+      sat_table_id = case when ${tid} is null then sat_table_id else null end,
+      sat_extra = case when ${tid} is null then sat_extra else null end,
       updated_at = datetime('now') where id = ${id} returning *`;
     await logTableEvent(tid || r.table_id, id, tid ? "assign" : "free", me.role, null, r.name);
     return json({ ok: true, reservation: rows[0] });
@@ -228,7 +237,7 @@ export default async (req) => {
 
     if (!r.table_id) {
       // no primary yet — this simply becomes the primary table
-      const rows = await sql`update reservations set table_id = ${tid}, waiting = 0,
+      const rows = await sql`update reservations set table_id = ${tid}, waiting = 0, sat_table_id = null, sat_extra = null,
         updated_at = datetime('now') where id = ${id} returning *`;
       await logTableEvent(tid, id, "assign", me.role, null, r.name);
       return json({ ok: true, reservation: rows[0] });
@@ -259,6 +268,9 @@ export default async (req) => {
     const t = await sql`select * from tables where id = ${tid}`;
     if (!t.length) return json({ error: "Table introuvable." }, 404);
     const reason = String(b.reason || "").slice(0, 120) || "—";
+    /* one of several tables given back while the guest is in the room: he did have it */
+    const keepSat = () => inRoom(r)
+      ? sql`update reservations set sat_extra = ${satList(r.sat_extra, [tid], null)} where id = ${id}` : null;
 
     if (tid === r.table_id) {
       const kids = await sql`select * from tables where merged_into = ${r.table_id}
@@ -269,6 +281,7 @@ export default async (req) => {
         await sql`update tables set merged_into = ${np} where merged_into = ${r.table_id}
                   and (merged_for is null or merged_for = ${r.res_date})`;
         await sql`update reservations set table_id = ${np} where id = ${id}`;
+        await keepSat();
       } else if (inRoom(r)) {
         await closeBooking(r);                                   // his last table: he has left
       } else {
@@ -277,6 +290,7 @@ export default async (req) => {
       await logTableEvent(r.table_id, id, "free", me.role, reason, r.name);
     } else if (t[0].merged_into === r.table_id) {
       await sql`update tables set merged_into = null where id = ${tid}`;         // detach child
+      await keepSat();
       await logTableEvent(r.table_id, id, "free", me.role, "-" + t[0].code, r.name);
     } else {
       return json({ error: "Cette table n'appartient pas à cette réservation." }, 409);

@@ -30,7 +30,7 @@ CREATE TABLE reservations (
   note        text,
   created_at  text default (datetime('now')),
   updated_at  text default (datetime('now'))
-, table_id integer, arrived_at text, seated_at text, late_minutes integer, source text default 'web', waiting integer default 0, modified integer not null default 0, mod_summary text, arrival_undos integer not null default 0, lang text, reminded_at text, closed_at text);
+, table_id integer, arrived_at text, seated_at text, late_minutes integer, source text default 'web', waiting integer default 0, modified integer not null default 0, mod_summary text, arrival_undos integer not null default 0, lang text, reminded_at text, closed_at text, sat_table_id integer, sat_extra text);
 CREATE TABLE blacklist (
   id         integer primary key autoincrement,
   phone      text unique not null,

@@ -54,6 +54,31 @@ export default async (req) => {
     const date = url.searchParams.get("date");
     const time = url.searchParams.get("time");
 
+    /* a past night (never the picker, which sends a time): who had which table.
+       Every table is drawn on its own; two services on one table are both kept. */
+    const today = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
+    if (date && !time && date < today) {
+      const had = await sql`
+        select id, coalesce(table_id, sat_table_id) as tid, sat_table_id, sat_extra, name, phone, res_time,
+               party_size, status, source, note, arrived_at, closed_at
+        from reservations
+        where res_date = ${date} and coalesce(table_id, sat_table_id) is not null
+          and status in ('accepted','arrived','seated','expired')
+        order by res_time`;
+      const history = had.map((r) => ({
+        reservation_id: r.id, name: r.name, phone: r.phone, time: r.res_time, party: r.party_size,
+        status: r.status, note: r.note || "", arrived: !!r.arrived_at || r.status === "seated",
+        walkin: r.source === "walkin", closed_at: r.closed_at, table_id: r.tid,
+        extra: r.sat_table_id ? String(r.sat_extra || "").split(",").map(Number).filter((x) => x && x !== r.tid)
+                              : (kidsOf[r.tid] || []).map((k) => k.id),
+      }));
+      for (const t of tables) { t.merged_into = null; t.merged_with = []; t.merged_seats = t.seats; }
+      const busy = {};
+      for (const h of history) for (const tid of [h.table_id, ...h.extra])
+        busy[tid] = { ...(busy[tid] || h), n: ((busy[tid] || {}).n || 0) + 1 };
+      return json({ tables, busy, past: true, history });
+    }
+
     let busy = {};
     if (date) {
       const held = await sql`

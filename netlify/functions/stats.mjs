@@ -23,8 +23,8 @@ export default async (req) => {
       sum(case when status='pending' and coalesce(source,'') != 'walkin' then 1 else 0 end) as pending,
       sum(case when (status in ('accepted','arrived','seated','expired','no_show') or (status='pending' and modified=1)) and coalesce(source,'') != 'walkin' then 1 else 0 end) as accepted,
       coalesce(sum(case when status in ('accepted','arrived','seated','expired') and coalesce(source,'') != 'walkin' then party_size else 0 end),0) as covers,
-      sum(case when status in ('accepted','arrived','seated','expired') and coalesce(source,'') != 'walkin' and table_id is null and closed_at is null then 1 else 0 end) as no_table,
-      sum(case when status in ('accepted','arrived','seated','expired') and coalesce(source,'') != 'walkin' and table_id is not null then 1 else 0 end) as with_table,
+      sum(case when status in ('accepted','arrived','seated','expired') and coalesce(source,'') != 'walkin' and table_id is null and sat_table_id is null and closed_at is null then 1 else 0 end) as no_table,
+      sum(case when status in ('accepted','arrived','seated','expired') and coalesce(source,'') != 'walkin' and (table_id is not null or (sat_table_id is not null and res_date < date('now','-3 hours'))) then 1 else 0 end) as with_table,
       sum(case when arrived_at is not null and coalesce(source,'') != 'walkin' then 1 else 0 end) as arrived,
       sum(case when arrived_at is null and status in ('accepted','expired') and coalesce(source,'') != 'walkin' then 1 else 0 end) as not_arrived,
       sum(case when status='no_show' and coalesce(source,'') != 'walkin' then 1 else 0 end) as no_shows,
@@ -33,7 +33,7 @@ export default async (req) => {
       sum(case when status='declined' and coalesce(source,'') != 'walkin' then 1 else 0 end) as declined,
       sum(case when status='expired' and coalesce(source,'') != 'walkin' then 1 else 0 end) as expired,
       /* walk-ins still at a table — once their table is freed they leave the count */
-      sum(case when source='walkin' and table_id is not null and status in ('accepted','arrived','seated') then 1 else 0 end) as walkins,
+      sum(case when source='walkin' and (table_id is not null or (sat_table_id is not null and res_date < date('now','-3 hours'))) and status in ('accepted','arrived','seated') then 1 else 0 end) as walkins,
       sum(case when modified=1 and status='pending' and coalesce(source,'') != 'walkin' then 1 else 0 end) as modified,
       sum(case when coalesce(source,'') != 'walkin' then 1 else 0 end)         as total
     from reservations where res_date = ${day}`;

@@ -26,6 +26,8 @@ const SELECT = `
          t.seats as table_seats,
          (select group_concat(tk.code) from tables tk where tk.merged_into = t.id and (tk.merged_for is null or tk.merged_for = r.res_date)) as merged_codes,
          (select group_concat(tk.id || '~' || tk.code) from tables tk where tk.merged_into = t.id and (tk.merged_for is null or tk.merged_for = r.res_date)) as merged_pairs,
+         (select ts.code from tables ts where ts.id = r.sat_table_id) as sat_code,
+         (select group_concat(tx.code) from tables tx where instr(',' || r.sat_extra || ',', ',' || tx.id || ',') > 0) as sat_more,
          c.bookings_completed, c.bookings_total, c.no_shows,
          c.on_time, c.late_count, c.is_blocked
   from reservations r
@@ -77,10 +79,10 @@ async function list(req) {
                             order by r.res_date asc, r.res_time asc`);
   } else if (scope === "no_table") {
     rows = await sql.query(`${SELECT} where ${dayEq} and r.status in ('accepted','arrived','seated','expired')
-                            and r.table_id is null and r.closed_at is null and coalesce(r.source,'') != 'walkin' order by r.res_time`, P);
+                            and r.table_id is null and r.sat_table_id is null and r.closed_at is null and coalesce(r.source,'') != 'walkin' order by r.res_time`, P);
   } else if (scope === "with_table") {
     rows = await sql.query(`${SELECT} where ${dayEq} and r.status in ('accepted','arrived','seated','expired')
-                            and r.table_id is not null and coalesce(r.source,'') != 'walkin' order by r.res_time`, P);
+                            and (r.table_id is not null or (r.sat_table_id is not null and r.res_date < date('now','-3 hours'))) and coalesce(r.source,'') != 'walkin' order by r.res_time`, P);
   } else if (scope === "arrived") {
     /* arrival is tracked by arrived_at. Walk-ins (Sans réservation) are NOT
        shown here — that list is only guests explicitly marked Arrivé (#1). */
@@ -98,7 +100,7 @@ async function list(req) {
   } else if (scope === "walkins") {
     /* same rule as the KPI: only walk-ins still sitting at a table */
     rows = await sql.query(`${SELECT} where r.source = 'walkin' and ${dayEq}
-                            and r.table_id is not null and r.status in ('accepted','arrived','seated')
+                            and (r.table_id is not null or (r.sat_table_id is not null and r.res_date < date('now','-3 hours'))) and r.status in ('accepted','arrived','seated')
                             order by r.created_at desc`, P);
   } else if (scope === "waiting") {
     /* "En attente d'une table" (under the plan): everyone who still needs a table
@@ -109,11 +111,11 @@ async function list(req) {
     const day = date || null;
     if (day) {
       rows = await sql.query(`${SELECT} where r.res_date = ? and coalesce(r.source,'') != 'walkin'
-                              and ( r.waiting = 1 or (r.status in ('accepted','arrived','seated','expired') and r.table_id is null and r.closed_at is null) )
+                              and ( r.waiting = 1 or (r.status in ('accepted','arrived','seated','expired') and r.table_id is null and r.sat_table_id is null and r.closed_at is null) )
                               order by r.res_time asc`, [day]);
     } else {
       rows = await sql.query(`${SELECT} where r.res_date = date('now','-3 hours') and coalesce(r.source,'') != 'walkin'
-                              and ( r.waiting = 1 or (r.status in ('accepted','arrived','seated','expired') and r.table_id is null and r.closed_at is null) )
+                              and ( r.waiting = 1 or (r.status in ('accepted','arrived','seated','expired') and r.table_id is null and r.sat_table_id is null and r.closed_at is null) )
                               order by r.res_time asc`);
     }
   } else if (status === "pending") {
