@@ -1,6 +1,7 @@
 import { sql } from "./_lib/db.mjs";
 import { json, readBody } from "./_lib/util.mjs";
 import { auth, WRITERS } from "./_lib/auth.mjs";
+import { splitTables } from "./_lib/join.mjs";
 
 /* Seating desk.
    POST /api/assign { id, table_id }        -> put a booking on a table (null frees it)
@@ -65,6 +66,7 @@ async function closeBooking(r) {
   await sql`update reservations set sat_table_id = coalesce(table_id, sat_table_id), sat_extra = ${extra},
             table_id = null, waiting = 0, closed_at = datetime('now'),
             updated_at = datetime('now') where id = ${r.id}`;
+  return kids.map((k) => k.id);
 }
 /* a guest who is already in the room (arrived, seated, or a walk-in) and loses
    his table has left: he is closed, never sent back to « Sans table » */
@@ -131,6 +133,7 @@ export default async (req) => {
       sat_table_id = case when ${tid} is null then sat_table_id else null end,
       sat_extra = case when ${tid} is null then sat_extra else null end,
       updated_at = datetime('now') where id = ${id} returning *`;
+    if (tid !== r.table_id) await splitTables(r);        // the tables he leaves are no longer joined
     await logTableEvent(tid || r.table_id, id, tid ? "assign" : "free", me.role, null, r.name);
     return json({ ok: true, reservation: rows[0] });
   }
@@ -193,11 +196,15 @@ export default async (req) => {
      table was given away. Always leaves a trace. */
   if (action === "free" || action === "close") {
     const freed = r.table_id;
-    if (action === "close" || inRoom(r)) await closeBooking(r);
-    else await sql`update reservations set table_id = null, updated_at = datetime('now') where id = ${id}`;
+    let split;      // the joined tables given back: « Annuler » joins them again
+    if (action === "close" || inRoom(r)) split = await closeBooking(r);
+    else {
+      await sql`update reservations set table_id = null, updated_at = datetime('now') where id = ${id}`;
+      split = await splitTables(r);
+    }
     const rows = await sql`select * from reservations where id = ${id}`;
     await logTableEvent(freed, id, rows[0].closed_at ? "close" : "free", me.role, b.reason || null, r.name);
-    return json({ ok: true, reservation: rows[0], freed_table: freed, closed: !!rows[0].closed_at });
+    return json({ ok: true, reservation: rows[0], freed_table: freed, closed: !!rows[0].closed_at, split });
   }
 
   /* plan de salle: « Retour aux réservations » for the guest on a table */
@@ -212,6 +219,7 @@ export default async (req) => {
     const rows = await sql`update reservations
       set waiting = 1, table_id = null, late_minutes = ${late}, updated_at = datetime('now')
       where id = ${id} returning *`;
+    await splitTables(r);
     return json({ ok: true, reservation: rows[0] });
   }
 

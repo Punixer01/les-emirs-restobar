@@ -736,7 +736,9 @@ body.is-gerant .op__acts:not(:has(.op__thumb)), body.is-readonly .op__acts:not(:
 .tag--wait{background:#fff4d6;color:#8a6d1f;border:1px solid #ecd9a4}
 .tag--own{background:#eee9dd;color:#726a5c}
 .tag--arr{background:#eaf3ef;color:#1f473f;border:1px solid #b7d6c8}
-.tag--closed{background:#efece4;color:#5d5648;border:1px solid #d8d1c1}
+/* the guest has left: shown at the top of the card, beside the status */
+.row__st{float:right;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;margin:0 0 4px 10px}
+.pill--closed{background:var(--marine);color:#fff}
 .is-past #tblAdd,.is-past #mergeMode,.is-past #planLock{display:none}
 .row__got{font-size:12.5px;color:#8b8271;margin-top:4px;white-space:nowrap}
 .tag--mod{background:#fdf1ea;color:#a4552f;border:1px solid #e8cbbb;font-weight:600}
@@ -955,6 +957,7 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
   .row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;
     align-items:start;padding:16px 14px}
   .row__main{grid-column:1;min-width:0}
+  .row--closed .row__main{grid-column:1/-1}
   .row > .pill{grid-column:2;justify-self:end;align-self:start}
   .row__name{font-size:19px;line-height:1.2}
   .row__when{font-size:15px;margin-top:7px}
@@ -2102,7 +2105,6 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
     if(r.table_code) t+='<span class="tag tag--table">'+tableLabel(r)+'</span>';
     if(r.arrived_at) t+='<span class="tag tag--arr">arrivé</span>';
     if(!r.table_code && r.sat_code) t+='<span class="tag tag--table">table '+esc(r.sat_code)+(r.sat_more?' +'+esc(String(r.sat_more).split(',').join(' +')):'')+'</span>';   /* the table he had */
-    if(r.closed_at) t+='<span class="tag tag--closed">clôturée à '+esc(tnTs(r.closed_at).slice(11,16))+'</span>';   /* the guest has left */            /* stays visible while Accepté (#2) */
     if(r.arrival_undos>0) t+='<span class="tag tag--corr" title="Arrivée corrigée '+r.arrival_undos+' fois (clic par erreur)">↩ '+r.arrival_undos+' correction'+(r.arrival_undos>1?'s':'')+'</span>';
     if(r.modified&&r.status==='pending') t+='<span class="tag tag--mod">modifiée · à revoir</span>';  /* pending only: the "à revoir" action cue; accepted cards rely on the detail line below (no duplicate) */
     if((r.status==='cancelled'||r.status==='declined')&&r.mod_summary) t+='<span class="tag tag--cancel">'+esc(r.mod_summary)+'</span>';  /* who cancelled / refused, as a badge */
@@ -2192,6 +2194,12 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
   async function undo(id, type, snapshot){
     await api('reservation-restore',{method:'POST',body:{id:id,type:type,snapshot:snapshot}});
     await loadReservations(); await loadStats();
+  }
+
+  /* undo of « Libérer » / « Clôturer »: the tables that were joined are joined again */
+  async function rejoin(id, split){
+    for(var i=0;i<(split||[]).length;i++) await api('assign',{method:'POST',body:{id:id,action:'add_table',add_table_id:split[i]}});
+    if(split&&split.length){ await loadReservations(); loadTables(); }
   }
 
   /* KPIs */
@@ -2335,8 +2343,10 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
         a='<button class="btn btn--sm btn--ghost" data-restore="'+r.id+'">Rétablir</button>'+call;
       } else { a=call; }
       a+='<button class="btn btn--sm btn--ghost btn--ico" data-msg="'+r.id+'" data-nm="'+esc(r.name)+'" data-ph="'+esc(r.phone)+'" data-em="'+esc(r.email||'')+'" aria-label="Écrire à '+esc(r.name)+'" title="Écrire au client"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="15" rx="2.5"/><path d="m3 7 8.2 5.6a1.5 1.5 0 0 0 1.6 0L21 7"/></svg><span class="btn__lbl">Message</span></button>';
-      return '<div class="row" data-rid="'+r.id+'">'+
+      var st='<span class="pill pill--'+r.status+'">'+statusFr(r.status)+(r.arrived_at&&r.status==='accepted'?' · arrivé':'')+'</span>';
+      return '<div class="row'+(r.closed_at?' row--closed':'')+'" data-rid="'+r.id+'">'+
         '<div class="row__main">'+
+          (r.closed_at?'<div class="row__st"><span class="pill pill--closed">Clôturée à '+esc(tnTs(r.closed_at).slice(11,16))+'</span>'+st+'</div>':'')+
           '<div class="row__name'+(r.table_id?' row__name--go" data-goplan="'+r.id+'" title="Voir sa table sur le plan':'')+'">'+esc(r.name)+(r.table_id?' <span class="row__tbl">· table '+esc(r.table_code||'')+' ›</span>':'')+(r.lang==='en'?' <span class="pill pill--en" title="Ce client a réservé en anglais">EN</span>':'')+'</div>'+
           '<div class="row__tags"><span class="pill pill--'+r.seating+'">'+seat(r.seating)+'</span>'+tags(r)+'</div>'+
           '<div class="row__when">'+fdate(r.res_date)+' · <b>'+ftime(r.res_time)+'</b> · '+r.party_size+' couv.</div>'+
@@ -2350,7 +2360,7 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
           occasion(r)+
           (r.mod_summary&&r.status!=='cancelled'&&r.status!=='declined'?'<div class="row__mod">'+esc(r.mod_summary)+'</div>':'')+
         '</div>'+
-        '<span class="pill pill--'+r.status+'">'+statusFr(r.status)+(r.arrived_at&&r.status==='accepted'?' · arrivé':'')+'</span>'+
+        (r.closed_at?'':st)+
         '<div class="act">'+a+'</div></div>';
     });
     /* En attente only: separate each day with a sticky date header (#) */
@@ -2409,9 +2419,9 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
       if(!a.ok) return;
       var before=r?snap(r):null;
       b.disabled=true;
-      await api('assign',{method:'POST',body:{id:id,action:'free',reason:'départ'}});
+      var res=await api('assign',{method:'POST',body:{id:id,action:'free',reason:'départ'}});
       await loadReservations(); await loadStats(); if(typeof loadTables==='function') loadTables();
-      toast('Table libérée.', before?function(){ return undo(id,'free',before); }:null);
+      toast('Table libérée.', before?async function(){ await undo(id,'free',before); await rejoin(id,res.data&&res.data.split); }:null);
     }); });
     el.querySelectorAll('[data-close]').forEach(function(b){ b.addEventListener('click', async function(){
       var id=+b.getAttribute('data-close'), r=list.find(function(x){ return x.id===id; });
@@ -2422,7 +2432,7 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
       var res=await api('assign',{method:'POST',body:{id:id,action:'close',reason:'départ'}});
       if(res.status!==200 || !res.data.ok){ toast((res.data&&res.data.error)||'Impossible.'); busy(b,false); return; }
       await loadReservations(); await loadStats(); if(typeof loadTables==='function') loadTables();
-      toast('Réservation clôturée.', before?function(){ return undo(id,'free',before); }:null);
+      toast('Réservation clôturée.', before?async function(){ await undo(id,'free',before); await rejoin(id,res.data.split); }:null);
     }); });
     /* free ONE specific table of the booking (primary or an added one) — #8 */
     el.querySelectorAll('[data-freetbl]').forEach(function(b){ b.addEventListener('click', async function(){
@@ -4844,6 +4854,7 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
       toast(here ? 'Table '+t.code+' clôturée.' : 'Table '+t.code+' libérée.', async function(){
         var back=await api('assign',{method:'POST',body:{id:rid, table_id:tid}});
         if(back.status!==200 || !back.data.ok) toast((back.data&&back.data.error)||'Annulation impossible.');
+        else await rejoin(rid,res.data.split);
         loadTables(); loadReservations(); loadStats();
       });
       loadTables(); loadReservations(); loadStats();
