@@ -151,7 +151,7 @@ a.btn{text-decoration:none}
 /* ---- role limits, on screen as well as in the API ----
    watcher (/watcher): strictly read-only — every control that would change
    something is removed; only Export stays. */
-body.is-readonly [data-act], body.is-readonly [data-reopen], body.is-readonly [data-close], body.is-readonly [data-free], body.is-readonly [data-freetbl],
+body.is-readonly #uaBar, body.is-readonly [data-act], body.is-readonly [data-reopen], body.is-readonly [data-close], body.is-readonly [data-free], body.is-readonly [data-freetbl],
 body.is-readonly [data-addtbl], body.is-readonly [data-msg], body.is-readonly [data-msg2],
 body.is-readonly [data-rep], body.is-readonly [data-read], body.is-readonly [data-restore],
 body.is-readonly [data-mdel], body.is-readonly [data-mreply], body.is-readonly [data-mstar],
@@ -753,6 +753,28 @@ body.is-gerant .op__acts:not(:has(.op__thumb)), body.is-readonly .op__acts:not(:
 .tag--due{background:#fbf3e2;color:#8a6d1f;border:1px solid #ecdfbf;font-weight:600}
 .tag--cancel{background:#fbe9e7;color:#a12f22;border:1px solid #eec4bd;font-weight:600}
 .tag--risk{background:#f6e3e0;color:#8f2318;border:1px solid #e9bdb6;font-weight:600}
+.tag--dup{background:#fbf3e2;color:#7a5a12;border:1px solid #dcc78f;font-weight:700;cursor:pointer;font-family:inherit;line-height:inherit;white-space:normal;text-align:left}
+/* « Qui est venu ? »: guests marked neither Arrivé nor No-show */
+.ua{display:flex;align-items:center;gap:14px;background:#fbf3e2;border:1px solid #dcc78f;border-radius:14px;padding:14px 16px;margin:0 0 14px}
+.ua.hide{display:none}
+#newModal .modal__row{flex-wrap:wrap}
+#newModal .f2 > .fg{min-width:0}#newModal .f2 input,#newModal .f2 select{width:100%;min-width:0}
+@media(min-width:700px){#newModal .modal__row{position:sticky;bottom:-20px;background:var(--card);padding:12px 0;z-index:2}}
+#nrMsg{flex:1 0 100%;font-size:14px;line-height:1.4}
+#nrMsg:empty{display:none}
+.ua__t{flex:1 1 auto;min-width:0;font-size:14px;line-height:1.45}
+.ua__t b{display:block;font-size:16px}
+.ua__day{padding:14px 16px 6px;font-size:13px;font-weight:700;color:var(--marine)}
+.ua__day::first-letter{text-transform:uppercase}
+.ua__row{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.ua__who{flex:1 1 auto;min-width:0}
+.ua__who b{display:block;font-size:16px;overflow-wrap:anywhere}
+.ua__who span{font-size:13.5px;color:var(--mute)}
+.ua__who a{color:inherit;white-space:nowrap}
+.ua__act{display:flex;gap:8px;flex:0 0 auto;align-items:center}
+.ua__act .btn{min-height:44px;min-width:92px;justify-content:center}
+.ua__ok{font-weight:700;color:var(--marine)}.ua__ok--no{color:#a4552f}
+@media(max-width:560px){.ua__row{flex-wrap:wrap}.ua__who{flex-basis:100%}.ua__act{width:100%}.ua__act .btn{flex:1}.ua__ok{flex:1}}
 .tag--due{background:#fdf1ea;color:#a4552f;border:1px solid #e8cbbb;font-weight:700;cursor:pointer;font-family:inherit;line-height:inherit;
   animation:dueGlow 2.6s ease-in-out infinite}
 .tag--due:hover{background:#f9e3d6}
@@ -1190,6 +1212,17 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
         </div>
         <span class="muted" id="listCount"></span>
       </div>
+      <div class="ua hide" id="uaBar"><div class="ua__t" id="uaTxt"></div><button type="button" class="btn btn--m btn--sm" id="uaOpen">Répondre</button></div>
+      <div class="modal" id="uaModal"><div class="modal__box tres-modal">
+        <div class="jr">
+          <div class="jr__head">
+            <div class="jr__title"><div class="jr__cap">Sans réponse<span id="uaCount"></span></div><div class="jr__day">Qui est venu ?</div></div>
+            <button type="button" class="st-close" id="uaClose" aria-label="Fermer">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+          </div>
+          <div id="uaList"></div>
+        </div>
+      </div></div>
       <div class="panel" id="resList"><div class="empty">Chargement…</div></div>
     </section>
 
@@ -1819,9 +1852,9 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
       </div>
       <div class="fg"><label>Note (facultatif)</label><input id="nrNote" placeholder="Ami de la maison, anniversaire…" /></div>
       <div class="fg"><label><input type="checkbox" id="nrNotify" checked style="width:auto;margin-right:8px" />Envoyer la confirmation au client (email / SMS / WhatsApp)</label></div>
-      <span id="nrMsg" class="muted"></span>
     </div>
     <div class="modal__row">
+      <span id="nrMsg" class="muted" role="status"></span>
       <button class="btn btn--ghost" id="nrCancel">Annuler</button>
       <button class="btn btn--m" id="nrSave">Ajouter</button>
     </div>
@@ -2136,6 +2169,10 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
          '⚠ crédit impayé '+Number(r.client_due).toFixed(3)+' DT</button>';
     }
     var BY={owner:'la direction', reception:'la réception', manager:'le manager', gerant:'la gérance', phone:'l’équipe'};
+    /* the same guest has another booking that day: tap to go and see it */
+    (r.dups||[]).slice(0,2).forEach(function(x){
+      t+='<button type="button" class="tag tag--dup" data-dup="'+x.id+'" data-dupday="'+r.res_date+'" data-dupst="'+x.status+'">doublon ? '+ftime(x.time)+' · '+x.party+' pers.'+(x.table?' · table '+esc(x.table):'')+'</button>';
+    });
     if(BY[r.source]) t+='<span class="tag tag--own">ajoutée par '+BY[r.source]+'</span>';
     if(r.source==='walkin') t+='<span class="tag tag--walkin">sans réservation</span>';
     return t;
@@ -5174,7 +5211,8 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
     if(cur && avail.some(function(t){return String(t.id)===cur;})) sel.value=cur;   // keep selection if still free
   }
   /* the same modal doubles as an editor; nrEditId != null means "save = update" */
-  var nrEditId=null;
+  var nrEditId=null, nrDup=null;             // nrDup: the booking the « déjà une réservation » warning was about
+  function nrDupOff(){ if(nrDup){ nrDup=null; document.getElementById('nrSave').textContent='Ajouter'; document.getElementById('nrMsg').textContent=''; } }
   function setNrDay(iso){ var el=document.getElementById('nrDays'); document.getElementById('nrDate').value=iso;
     /* a booking further out opens on its own month */
     if(iso && !el.querySelector('[data-nrday="'+iso+'"]')){
@@ -5200,7 +5238,7 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
   function setNrTime(hm){ var el=document.getElementById('nrTimes'); document.getElementById('nrTime').value=hm;
     el.querySelectorAll('.chip').forEach(function(x){ x.classList.toggle('on', x.getAttribute('data-nrtime')===hm); }); }
   async function openEditRes(r){
-    nrEditId=r.id;
+    nrDupOff(); nrEditId=r.id;
     document.getElementById('nrMsg').textContent='';
     document.getElementById('nrName').value=r.name||'';
     document.getElementById('nrPhone').value=r.phone||'';
@@ -5218,7 +5256,7 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
     show('newModal',true);
   }
   document.getElementById('resAdd').addEventListener('click', async function(){
-    nrEditId=null; WL_BOOK=null;
+    nrDupOff(); nrEditId=null; WL_BOOK=null;
     document.getElementById('nrMsg').textContent='';
     ['nrName','nrPhone','nrEmail','nrNote'].forEach(function(id){ document.getElementById(id).value=''; });
     document.getElementById('nrTime').value='';
@@ -5250,6 +5288,8 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
       notify:document.getElementById('nrNotify').checked
     };
     if(!body.name||!body.date||!body.time){ m.style.color='#a4552f'; m.textContent='Nom, date et heure sont requis.'; return; }
+    var nrKey=[body.name,body.phone,body.date].join('|');     // another guest or day = a new check
+    if(nrDup===nrKey) body.force=true;
     b.disabled=true; m.style.color='var(--mute)'; m.textContent='Enregistrement…';
     var res;
     if(nrEditId){
@@ -5257,8 +5297,16 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
     } else {
       res=await api('reservations',{method:'POST',body:body});
     }
+    if(res.status===409 && res.data.code==='duplicate'){
+      nrDup=nrKey; b.textContent='Ajouter quand même'; m.style.color='#a4552f';
+      m.textContent='Déjà une réservation ce jour-là : '+res.data.existing.map(function(x){
+        return x.name+', '+ftime(x.time)+', '+x.party+' pers.'+(x.table?', table '+x.table:x.status==='pending'?', en attente':', sans table'); }).join(' ; ')+'.';
+      setTimeout(function(){ b.disabled=false; },700);          // a double tap must not skip the warning
+      return;
+    }
     b.disabled=false;
     if(res.status!==200||!res.data.ok){ m.style.color='#a4552f'; m.textContent=(res.data&&res.data.error)||'Erreur.'; return; }
+    nrDupOff();
     var wasEdit=!!nrEditId; nrEditId=null;
     if(WL_BOOK && !wasEdit){ var wid=WL_BOOK; WL_BOOK=null;
       try{ await api('waitlist',{method:'POST',body:{action:'booked',id:wid}}); }catch(e){}
@@ -5506,7 +5554,57 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
   })();
 
   /* load + poll */
-  async function loadAll(){ safe(loadStats,'stats'); safe(loadReservations,'reservations'); safe(pollUnread,'unread'); }
+  /* ---- « Qui est venu ? » : the guests nobody marked Arrivé or No-show ---- */
+  var UA=[], uaAt=0;
+  function uaOpenCount(){ return UA.filter(function(r){ return !r._done; }).length; }
+  async function loadUnanswered(){
+    if(READ_ONLY || document.getElementById('uaModal').classList.contains('open')) return;
+    uaAt=Date.now();
+    var res=await api('reservations?scope=unanswered');
+    if(res.status!==200) return;
+    UA=res.data.reservations||[]; renderUa();
+  }
+  function renderUa(){
+    var n=uaOpenCount();
+    document.getElementById('uaBar').classList.toggle('hide', !n);
+    document.getElementById('uaTxt').innerHTML='<b>Qui est venu ?</b>'+n+' client'+(n>1?'s':'')+' sans réponse : ni arrivé, ni no-show.';
+    document.getElementById('uaCount').textContent=n?' · '+n:'';
+    var day='';
+    document.getElementById('uaList').innerHTML=(n?'':'<div class="tres__empty">Merci, tout est noté.</div>')+UA.map(function(r){
+      var h=r.res_date!==day?'<div class="ua__day">'+fdate(r.res_date)+'</div>':''; day=r.res_date;
+      var tb=r.table_code||r.sat_code;
+      return h+'<div class="ua__row" data-ua="'+r.id+'"><div class="ua__who"><b>'+esc(r.name)+'</b><span>'+ftime(r.res_time)+' · '+r.party_size+' pers.'+(tb?' · table '+esc(tb):'')+
+        (r.phone?' · <a href="tel:'+esc(r.phone)+'">'+esc(r.phone)+'</a>':'')+'</span></div><div class="ua__act">'+
+        (r._done ? '<span class="ua__ok'+(r._done==='no'?' ua__ok--no':'')+'">'+(r._done==='no'?'No-show':'Venu')+'</span><button type="button" class="btn btn--sm btn--ghost" data-uaa="undo">Annuler</button>'
+                 : '<button type="button" class="btn btn--sm btn--m" data-uaa="yes">Venu</button><button type="button" class="btn btn--sm btn--no" data-uaa="no">No-show</button>')+
+        '</div></div>';
+    }).join('');
+  }
+  document.getElementById('uaOpen').addEventListener('click', function(){ renderUa(); show('uaModal',true); });
+  document.getElementById('uaClose').addEventListener('click', function(){ show('uaModal',false); });
+  document.getElementById('uaList').addEventListener('click', async function(e){
+    var b=e.target.closest('[data-uaa]'); if(!b || b.disabled) return;
+    var id=+b.closest('[data-ua]').getAttribute('data-ua'), r=UA.find(function(x){ return x.id===id; }), what=b.getAttribute('data-uaa');
+    if(!r) return;
+    b.parentNode.querySelectorAll('button').forEach(function(x){ x.disabled=true; });
+    var res;
+    if(what==='yes') res=await api('assign',{method:'POST',body:{id:id,action:'arrived',after:true}});
+    else if(what==='no') res=await api('reservation-status',{method:'POST',body:{id:id,status:'no_show'}});
+    else if(r._done==='yes') res=await api('reservation-restore',{method:'POST',body:{id:id,type:'arrived',snapshot:snap(r)}});
+    else {
+      res=await api('reservation-status',{method:'POST',body:{id:id,restore:true}});
+      if(res.status===200 && r.table_id) await api('assign',{method:'POST',body:{id:id,table_id:r.table_id}});   // tonight: his table too
+    }
+    if(res.status!==200 || !res.data.ok) toast((res.data&&res.data.error)||'Impossible.');
+    else r._done = what==='undo' ? null : what;
+    renderUa(); loadReservations(); loadStats(); loadTables();
+  });
+  document.getElementById('resList').addEventListener('click', function(e){
+    var b=e.target.closest('[data-dup]'); if(!b) return;
+    document.getElementById('planDate').value=b.getAttribute('data-dupday');
+    goResList(+b.getAttribute('data-dup'), b.getAttribute('data-dupst')==='pending'?'pending':'@accepted');
+  });
+  async function loadAll(){ safe(loadUnanswered,'unanswered'); safe(loadStats,'stats'); safe(loadReservations,'reservations'); safe(pollUnread,'unread'); }
   document.getElementById('refreshBtn').addEventListener('click', loadAll);
   /* coming back to the tab: refresh at once instead of waiting for the next tick */
   var _visAt=0;
@@ -5523,6 +5621,7 @@ body:not(.is-reception):not(.is-gerant):not(.is-readonly) .req-mark{display:none
       /* a hidden tab (phone locked, other app, forgotten browser tab) must not
          keep querying the database all night */
       if(document.hidden) return;
+      if(Date.now()-uaAt>600000) safe(loadUnanswered,'poll-unanswered');
       safe(loadStats,'poll-stats'); safe(pollUnread,'poll-unread'); safe(wlCount,'poll-wl'); safe(msCount,'poll-ms');
       var vis=function(p){ var e=document.querySelector('[data-panel="'+p+'"]'); return e && !e.classList.contains('hide'); };
       if(vis('demandes')) safe(loadReservations,'poll-reservations');

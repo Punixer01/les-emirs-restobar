@@ -1,7 +1,7 @@
 import { sql } from "./_lib/db.mjs";
 import { recordMissed } from "./missed.mjs";
 import { dueIndex } from "./_lib/dues.mjs";
-import { json, readBody, validateBooking, makeRef, fmtDate, fmtTime, seatFr } from "./_lib/util.mjs";
+import { json, readBody, validateBooking, makeRef, fmtDate, fmtTime, seatFr, sameGuest } from "./_lib/util.mjs";
 import { auth, passToken, signId, STAFF, WRITERS, isWatcher } from "./_lib/auth.mjs";
 import { enabled as payOnline } from "./_lib/clictopay.mjs";
 import { sweepExpired } from "./_lib/sweep.mjs";
@@ -74,6 +74,17 @@ async function list(req) {
       rows = await sql.query(`${SELECT} where r.res_date >= date('now','-3 hours') and ${ACC}
                               and coalesce(r.source,'') != 'walkin' order by r.res_date asc, r.res_time asc`);
     }
+  } else if (scope === "unanswered") {
+    /* « Qui est venu ? »: guests marked neither Arrivé nor No-show. The last 7
+       nights, and tonight once the service is ending (22:30; past midnight,
+       everyone left). */
+    const t = new Date(Date.now() + 3600e3), min = t.getUTCHours() * 60 + t.getUTCMinutes();
+    const tonight = min < 240 ? "('accepted','expired')" : min >= 1350 ? "('expired')" : "('')";
+    rows = await sql.query(`${SELECT} where r.arrived_at is null and coalesce(r.source,'') != 'walkin'
+                            and coalesce(r.mod_summary,'') != 'Demande restée sans réponse'
+                            and ( (r.res_date = date('now','-3 hours') and r.status in ${tonight})
+                               or (r.res_date < date('now','-3 hours') and r.res_date >= date('now','-3 hours','-7 days') and r.status in ('accepted','expired')) )
+                            order by r.res_date desc, r.res_time asc`);
   } else if (scope === "upcoming") {
     rows = await sql.query(`${SELECT} where r.res_date >= date('now','-3 hours') and r.status in ('accepted','arrived','seated','expired')
                             order by r.res_date asc, r.res_time asc`);
@@ -147,7 +158,32 @@ async function list(req) {
     r.client_due = d ? d.due : 0;
     r.client_debt = d ? d.accounts : null;
   }
+  await markDuplicates(rows);
   return json({ reservations: rows });
+}
+
+/* the bookings of a day that still count, to compare a guest against */
+const activeOn = (from, to) => sql`
+  select r.id, r.name, r.phone, r.res_date, r.res_time, r.party_size, r.status, t.code as table_code
+  from reservations r left join tables t on t.id = r.table_id
+  where r.res_date >= ${from} and r.res_date <= ${to} and r.closed_at is null and coalesce(r.source,'') != 'walkin'
+    and r.status in ('pending','accepted','arrived','seated','expired')`;
+const brief = (x) => ({ id: x.id, name: x.name, time: x.res_time, party: x.party_size, status: x.status, table: x.table_code || null });
+
+/* « doublon ? » on the card: the same guest holds another booking that day.
+   Today and later only; a past day cannot be put right any more. */
+async function markDuplicates(rows) {
+  const today = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
+  const live = rows.filter((r) => r.res_date >= today && !r.closed_at && r.source !== "walkin" && ["pending", "accepted", "arrived", "seated", "expired"].includes(r.status));
+  if (!live.length) return;
+  const days = live.map((r) => r.res_date).sort();
+  try {
+    const all = await activeOn(days[0], days[days.length - 1]);
+    for (const r of live) {
+      const same = all.filter((x) => x.id !== r.id && x.res_date === r.res_date && sameGuest(x, r));
+      if (same.length) r.dups = same.map(brief);
+    }
+  } catch (e) { console.error("[duplicates]", e); }      // a hint, never a reason to lose the list
 }
 
 async function create(req) {
@@ -222,6 +258,13 @@ async function create(req) {
         date: value.date, time: fmtTime(value.time),
       }, 409);
     }
+  }
+
+  /* the staff are told before adding a second booking for the same guest that
+     day; they can still add it (lunch and dinner, two groups) */
+  if (staff && body.walkin !== true && body.force !== true) {
+    const same = (await activeOn(value.date, value.date)).filter((x) => sameGuest(x, value));
+    if (same.length) return json({ error: "Ce client a déjà une réservation ce jour-là.", code: "duplicate", existing: same.map(brief) }, 409);
   }
 
   /* No phone → no client record (client rows are keyed by unique phone). The

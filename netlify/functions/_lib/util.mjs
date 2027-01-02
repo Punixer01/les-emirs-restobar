@@ -20,6 +20,16 @@ export function normPhone(p) {
   return String(p || "").replace(/[^\d+]/g, "");
 }
 
+/* the same guest twice? same number (however it was typed: +216 or not), or the
+   same first and last name. A first name alone proves nothing. */
+const plainName = (n) => String(n || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim().split(/\s+/).sort().join(" ");
+export function sameGuest(a, b) {
+  const x = normPhone(a.phone).replace(/\D/g, "").slice(-8), y = normPhone(b.phone).replace(/\D/g, "").slice(-8);
+  if (x.length >= 6 && x === y) return true;
+  const n = plainName(a.name);
+  return n.includes(" ") && n === plainName(b.name);
+}
+
 export function fmtDate(d) {
   // d is a Date or 'YYYY-MM-DD'
   const dt = typeof d === "string" ? new Date(d + "T00:00:00") : new Date(d);

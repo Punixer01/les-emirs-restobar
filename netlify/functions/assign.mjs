@@ -141,6 +141,21 @@ export default async (req) => {
   /* --- arrival, seating, wait list --- */
   const action = String(b.action || "");
 
+  /* « Qui est venu ? »: answered after the service. He came at his booked time as
+     far as anyone knows; the hour of the tap says nothing about lateness. */
+  if (action === "arrived" && b.after === true) {
+    if (r.arrived_at) return json({ ok: true, reservation: r, unchanged: true });
+    const rows = await sql`update reservations
+      set status = 'arrived', arrived_at = datetime(res_date || ' ' || substr(res_time,1,5), '-1 hour'), late_minutes = null,
+          updated_at = datetime('now')
+      where id = ${id} returning *`;
+    if (r.client_id) {
+      await sql`update clients set on_time = on_time + 1, bookings_completed = bookings_completed + 1,
+                last_visit = max(coalesce(last_visit,''), ${rows[0].arrived_at}) where id = ${r.client_id}`;
+    }
+    return json({ ok: true, reservation: rows[0] });
+  }
+
   if (action === "arrived") {
     const late = Math.max(0, nowMinutesInTunis() - mins(r.res_time));
     /* the owner's rule: "Arrivé" means he came — the booking is honoured and he

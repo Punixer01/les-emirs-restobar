@@ -126,7 +126,10 @@ export async function sweepExpired(force) {
     }
     /* 3) A request nobody answered and whose day has gone by would sit in
        "En attente" forever: it moves to "Expirées", where it can still be seen. */
-    await sql`update reservations set status = 'expired', updated_at = datetime('now')
+    /* never answered by us: said on the card, and never asked in « Qui est venu ? »
+       (a client's change to an accepted booking is not that case) */
+    await sql`update reservations set status = 'expired', updated_at = datetime('now'),
+                mod_summary = case when coalesce(modified,0) = 0 then 'Demande restée sans réponse' else mod_summary end
               where status = 'pending' and res_date < date('now','-3 hours')`;
     await sql`update reservations set table_id = null, waiting = 0
               where status = 'arrived' and table_id is not null and res_date < date('now','-3 hours')`;
